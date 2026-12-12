@@ -42,12 +42,12 @@ if(id==='1-9'){
 let m=lab?.m||(phase==="heavy"?6:3),f=lab?.f||v.x*3,actual=f/m
 let guess=lab||!pred?v.x:b===1?v.x*9:b===2?v.x*3:v.x
 center=text(360,47,(lab?'Цель':pred?'Прогноз':'Для сравнения')+' · '+guess+' м/с²',19)+ride(101,guess,3,true)+text(360,162,'Опыт · '+Number(actual.toFixed(2)).toLocaleString('ru')+' м/с²',19)+ride(218,actual,m,false)
-label=f+' Н ÷ '+m+' кг = '+Number(actual.toFixed(2)).toLocaleString('ru')+' м/с²'
+label=pred&&!lab?'Сравни движение двух тележек':f+' Н ÷ '+m+' кг = '+Number(actual.toFixed(2)).toLocaleString('ru')+' м/с²'
 back='<path d="M556 72V243" stroke="#0c9666" stroke-width="5" stroke-dasharray="6 5"/>'
 }else if(id==='0-3'||id==='0-4'||v.kind==='groups'||v.kind==='sum'){
 let sum=v.kind==='sum',w=sum?v.x+v.y:v.x,r=sum?1:v.y,d=Math.min(381/w,162/r),x=360-w*d/2,y=145-r*d/2
 let n=lab&&id==='0-3'?lab.rows*w:pred&&wrong?b===1?0:Math.min(w*r,w+r):end?w*r:phase==='intro'?0:w
-if(sum&&end)n=w; if(id==='0-4')n=pred&&b===1?w*r:0
+if(sum&&end)n=w; if(phase==='row'&&b===0&&id==='0-3')n=w*2; if(id==='0-4')n=pred&&b===1?w*r:0
 center=tiles(w,r,n,x,y,d)
 if((pred&&b===1&&id==='0-3')||id==='0-4')center+=`<rect class="trace" x="${x}" y="${y}" width="${w*d}" height="${r*d}" fill="none" stroke="#ff784c" stroke-width="7"/>`
 label=lab&&id==='0-3'?n+' из '+w*r+' плиток':pred&&wrong?'Прогноз · '+v.a[b]:lab?v.a[lab.choice]:end?v.why[0]:sum?v.x+' + '+v.y:w+' × '+r
