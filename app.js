@@ -1,228 +1,248 @@
+import {opening} from './opening.js'
+import {esc as e} from './art.js'
+import {catalog} from './base.js'
+import {lines} from './script.js'
+import {scene,badge,cover} from './stage.js'
+import {match,demos,get,make,research,rnd,shuffle,encode,decode,unpack} from './engine.js'
 import voices from './voices.js'
-import {catalog,subjects} from './base.js'
-import {poster,frame} from './scene.js'
-import {esc} from './art.js'
-const $=s=>document.querySelector(s),root=$('#app'),read=(k,d)=>JSON.parse(localStorage.getItem('ms2'+k)||'null')??d,save=(k,v)=>localStorage.setItem('ms2'+k,JSON.stringify(v))
-let profile=read('active','Гость'),p=read('user'+profile,{}),mode=null,subject='',grade='',query='',sound=p.sound!==false,t,items,first,last,attempt,assigned,rec,timer,screen,voice,again,slow=false,history=read('lessons',[]),draft=null
-const keep=()=>save('user'+profile,p)
-const icons={book:'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20',chart:'M4 20V14M11 20V5M18 20V9',mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4',sound:'M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18',mute:'M3 9H7L12 5V19L7 15H3ZM16 9L22 15M22 9L16 15',arrow:'M4 12H20M13 5L20 12L13 19',hat:'M2 9L12 4L22 9L12 14ZM6 12V17Q12 21 18 17V12M22 9V16',search:'M16 16L22 22M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10',user:'M4 21a8 7 0 0 1 16 0M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0'}
-const icon=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`
-const btn=(a,l,c='')=>`<button type="button" class="${c}" data-a="${esc(a)}">${l}</button>`
-const primary=(a,l)=>btn(a,l+icon('arrow'),'primary')
-function toast(s){$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3700)}
-function stop(){voice?.pause();voice=null;window.speechSynthesis?.cancel()}
-function say(id,line){
-stop();again=()=>say(id,line);if(!sound)return
-let speak=()=>{if(line&&window.speechSynthesis){let u=new SpeechSynthesisUtterance(line);u.lang='ru-RU';u.rate=slow?.78:mode?1.04:.95;u.pitch=mode?1.12:1;speechSynthesis.speak(u)}}
-if(!id)return speak()
-let clip=Array.isArray(id)?id[0]:id
-let a=voice=new Audio(voices[clip]);a.playbackRate=slow?.86:1.04;a.onended=()=>{if(voice===a){if(Array.isArray(id)&&id.length>1){let replay=again;say(id.slice(1),line);again=replay}else if(!Array.isArray(id))speak()}};a.play().catch(()=>{if(voice===a)speak()})
+const $=q=>document.querySelector(q),root=$('#app'),base=location.href.split('#')[0]
+const read=(k,f=[])=>{try{return JSON.parse(localStorage.getItem('film:'+k))??f}catch{return f}}
+function save(k,v){try{localStorage.setItem('film:'+k,JSON.stringify(v));return true}catch{toast('Браузер не разрешил сохранение');return false}}
+let t,b,last,fun,style,link,uid,run,rec,sound=true,paused=false,seq=[],idx=0,state,lab,job=0,token=0,timer,audio,again,toastTimer,delay=1
+const btn=(a,l,c='')=>`<button data-a="${e(a)}" class="${c}" type="button">${l}</button>`
+const main=(a,l)=>btn(a,l+icon('arrow'),'primary')
+function toast(s){$('#toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',3500)}
+function stop(){
+token++;clearTimeout(timer);audio?.pause();audio=null;window.speechSynthesis?.cancel()
 }
-function wrap(html,tab='home'){
-stop();again=null;screen=tab;if(rec){rec.abort();rec=null}
-root.innerHTML=`<header><div>${btn('home','<svg width="39" height="39" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#7051ef"/><path d="M8 28V12L20 24L32 12V28" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>MIRROR','logo')}<nav>${btn('home',icon('book')+'Уроки',tab==='home'?'active':'')}${btn('progress',icon('chart')+'Мой прогресс',tab==='progress'?'active':'')}${btn('teacher',icon('hat')+'Учителю',tab==='teacher'?'active':'')}</nav>${btn('sound',icon(sound?'sound':'mute'),'audio')}${btn('profile',icon('user')+'<span>'+esc(profile)+'</span>','profile')}</div></header><main>${html}</main>`
-$('.audio').ariaLabel=sound?'Выключить звук':'Включить звук';$('.profile').ariaLabel='Профиль '+profile;scrollTo(0,0)
+function say(id,line,done){
+stop();let current=token
+again=()=>say(id,line,done)
+let next=()=>{if(current===token&&done){clearTimeout(timer);timer=setTimeout(done,420)}}
+let duration=Math.max(3000,line.length*72)/delay
+if(!sound){if(done)timer=setTimeout(done,duration);return}
+let speak=()=>{
+if(current!==token)return
+if(done)timer=setTimeout(next,duration+1000)
+if(!window.speechSynthesis)return
+let u=new SpeechSynthesisUtterance(line.replaceAll('м/с²','метров в секунду за секунду').replaceAll('×',' умножить на ').replaceAll('÷',' разделить на '))
+u.lang='ru-RU';u.rate=delay;u.pitch=fun?1.06:1;u.onend=next;window.speechSynthesis.speak(u)
 }
-const modes=()=>`<div class="modes">${btn('fun','<b>😎</b>С мемами',mode===true?'chosen':'')}${btn('calm','<b>😌</b>Без мемов',mode===false?'chosen':'')}</div>`
-const grades=val=>Array.from({length:11},(_,i)=>`<option value="${i+1}" ${val==i+1?'selected':''}>${i+1} класс</option>`).join('')
-const due=()=>Object.entries(p.stats||{}).filter(([id,o])=>o.due<=Date.now()&&catalog.some(z=>z.id===id))
+if(voices[id]){audio=new Audio(voices[id]);audio.playbackRate=delay;audio.onended=next;audio.play().catch(speak);if(done)timer=setTimeout(next,Math.max(duration+4500,9500))}else speak()
+}
+function render(html,s='home'){
+job++;stop();again=null;state=s
+if(rec){let r=rec;rec=null;r.abort()}
+root.innerHTML=`<header><div>${btn('home','<svg viewBox="0 0 46 46" width="42" height="42"><defs><linearGradient id="lg" x2="1" y2="1"><stop stop-color="#95eb3c"/><stop offset=".52" stop-color="#13c96b"/><stop offset="1" stop-color="#00b6c4"/></linearGradient></defs><rect x="1" y="1" width="44" height="44" rx="15" fill="url(#lg)"/><path d="M11 31V14L23 25L35 14V31" fill="none" stroke="white" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg>MIRROR','brand')}<div class="top">${btn('saved',icon('book')+'<span>Сохранённое</span>','saved')}${btn('sound',icon(sound?'sound':'mute'),'sound')}</div></div></header><main>${html}</main>`
+$('.sound').ariaLabel=sound?'Выключить звук':'Включить звук';$('.saved').ariaLabel='Сохранённое';scrollTo(0,0)
+}
+const back=(a='home',title='На главную')=>btn(a,'← '+title,'back')
 function home(){
-wrap(`<section class="hero">${poster()}<div class="copy"><small>✦ &nbsp; MIRROR &nbsp; / &nbsp; МУЛЬТУРОКИ</small><h1>Как будем<br>учиться сегодня?</h1><p>Боб и Пип помогут разобраться в ошибках.<br> Выбери, как им с тобой общаться.</p>${modes()}</div></section>
-${assigned?`<section class="panel"><small>Задание учителя · ${esc(assigned.s)} · ${assigned.g} класс</small><h2>${esc(assigned.title)}</h2>${primary('start:'+assigned.id,'Открыть задание')}</section>`:''}
-${due().length?btn('start:'+due()[0][0],'Пора повторить · '+esc(p.stats[due()[0][0]].title)+icon('arrow'),'notice'):''}
-<div class="between"><h2>Библиотека уроков</h2><label class="search">${icon('search')}<input placeholder="Найти тему" value="${esc(query)}" aria-label="Найти тему"></label></div>
-<div class="filters">${['Все предметы',...subjects].map((s,i)=>btn('sub:'+i,s,subject===(subjects[i-1]||'')?'selected':'')).join('')}<select id="grade" aria-label="Класс"><option value="">Все классы</option>${grades(grade)}</select></div><div id="grid"></div><footer>Вводные занятия для младших классов знакомят с явлениями и событиями до начала предметного курса.</footer>`)
-$('#grade').onchange=e=>{grade=e.target.value;cards()};$('.search input').oninput=e=>{query=e.target.value;cards()};cards()
+uid=null;link=null
+render(`<section class="hero"><div><div class="tag"><i></i> Интерактивные мультуроки</div><h1>А что, если<br>я <em>ошибусь?</em></h1><p>Боб и Пип покажут, что случится по твоей версии. А потом ты сам всё проверишь в опыте.</p><div class="roles">${main('student','Я ученик')}${btn('teacher','Я учитель'+icon('mic'),'secondary')}</div></div>${cover()}</section>
+<section class="library"><div class="row"><h2>Попробуй мультурок</h2><span class="muted">Без регистрации</span></div>${demoCards()}</section><footer>MIRROR · Независимый образовательный проект</footer>`)
 }
-function cards(){
-let order=['0-3','1-9','2-1'],all=[...catalog].sort((a,b)=>(order.indexOf(a.id)+4)%4-(order.indexOf(b.id)+4)%4||a.g-b.g)
-$('#grid').innerHTML=all.filter(z=>(!subject||z.s===subject)&&(!grade||grade==z.g)&&(z.title+' '+z.s).toLowerCase().includes(query.toLowerCase().trim())).map(z=>{
-let i=subjects.indexOf(z.s)
-return btn('start:'+z.id,`<div><small>${z.s} · ${z.g} класс</small><h3>${z.title}</h3><span>${p.stats?.[z.id]?.last===0?'✓ Повторить':'Начать'} ${icon('arrow')}</span></div><b class="object">${['🧮','🚀','🏛️'][i] ==='🏛️'&&z.g===1?'🛰️':['🧮','🚀','🏛️'][i]}</b>`,'lesson c'+i)}).join('')||'<p>Совпадений нет. Измени фильтры.</p>'
+function demoCards(){return '<div class="cards">'+demos.map((id,i)=>btn('demo:'+id,`<div><small>${get(id).s} · ${get(id).g} класс</small><h3>${['Доставка на Луну','Танцпол для Боба','Машина времени'][i]}</h3><span>${get(id).title}</span></div>${badge(i)}`,'card c'+i)).join('')+'</div>'}
+function student(){
+render(back()+'<section class="paper"><h2>Открыть урок</h2><p>Вставь ссылку учителя или выбери мультурок ниже.</p><form><input type="url" required placeholder="Ссылка на урок" aria-label="Ссылка на урок"><button class="primary">Открыть</button></form></section>'+demoCards(),'student')
+$('form').onsubmit=ev=>{ev.preventDefault();try{let u=new URL($('input').value);if(!u.hash.startsWith('#lesson='))throw Error();location.hash=u.hash}catch{toast('Нужна ссылка MIRROR на урок')}}
 }
-function start(id){
-t=assigned?.id===id?assigned:catalog.find(z=>z.id===id)
-if(mode===null){wrap('<article><h2>Выбери стиль урока</h2>'+modes()+'</article>','choose');return}
-let k=((p.stats?.[id]?.count||0)%3)*2
-items=t.items||[t.make(k),t.make(k+1)];attempt=crypto.randomUUID();question(0)
+function teacher(){
+let list=read('lessons')
+render(back()+`<section class="paper center"><small>Студия учителя</small><h2>О чём будет урок?</h2><p>Нажмите на микрофон и назовите тему. После паузы появится ссылка для учеников.</p>${btn('record',icon('mic'),'record')}<strong id="status" role="status">Записать тему</strong><form><input aria-label="Тема" list="topics" maxlength="100" required placeholder="Например, второй закон Ньютона"><datalist id="topics">${catalog.map(z=>'<option>'+z.title+'</option>').join('')}</datalist><button class="primary">Создать</button></form><div class="actions">${demos.map(id=>btn('quick:'+id,get(id).title,'chip')).join('')}</div><details><summary>Дополнительно · локальный ИИ</summary><label class="ai"><input type="checkbox" id="writer"> Придумать вступление с Qwen на устройстве</label><p class="note">Экспериментально. Для первой загрузки модели потребуется несколько сотен МБ и WebGPU. Текст темы обрабатывается в браузере. Вопросы и правильные ответы собираются отдельно.</p></details><p class="note">33 встроенные темы. Для других ищем материал в русской Википедии. Диктовка может использовать сервис браузера. Называйте только тему.</p></section>
+<section class="narrow">${list.length?'<h3>Мои уроки</h3>':''}${list.map((h,i)=>btn('report:'+i,e(h.title)+icon('arrow'),'list')).join('')}</section>`,'teacher')
+$('form').onsubmit=ev=>{ev.preventDefault();create($('input').value)}
 }
-function shell(body,n){
-wrap(`<article><div class="between"><small>${esc(t.s)} · ${t.g} класс</small>${btn('switch',mode?'😎 С мемами':'😌 Без мемов','soft')}</div><h2>${esc(t.title)}</h2><div class="steps">${['Прогноз','Мультфильм','Проверка','Итог'].map((l,i)=>`<span class="${i<=n?'lit':''}">${l}</span>`).join('')}</div>${body}<div class="tools">${btn('replay',icon('sound')+' Повторить')}${btn('slow',slow?'0,8×':'1×')}${btn('home','К урокам')}</div></article>`,'play')
+function record(){
+if(rec){rec.stop();return}
+let C=window.SpeechRecognition||window.webkitSpeechRecognition
+let info=$('#status'),input=$('input')
+if(!C){info.textContent='Диктовка недоступна. Введите тему или откройте Chrome.';input.focus();return}
+let r=rec=new C(),line='',wait,err=false;r.lang='ru-RU';r.continuous=false;r.interimResults=true
+r.onresult=ev=>{if(rec!==r)return;line=Array.from(ev.results,x=>x[0].transcript).join(' ').trim().slice(0,100);input.value=line;clearTimeout(wait);wait=setTimeout(()=>{if(rec===r)r.stop()},1500)}
+r.onerror=()=>{err=true;info.textContent='Не удалось распознать речь. Проверьте микрофон или введите тему.'}
+r.onend=()=>{clearTimeout(wait);if(rec!==r)return;rec=null;$('.record').classList.remove('listening');if(!err&&line)create(line);else if(!err)info.textContent='Не слышно речи. Попробуйте ещё раз.'}
+try{r.start();info.textContent='Слушаю…';$('.record').classList.add('listening')}catch{rec=null;info.textContent='Введите тему с клавиатуры'}
 }
-let rerun
+async function ai(z){
+ if(!navigator.gpu)return []
+ return new Promise(resolve=>{
+ let w=new Worker('./writer.js',{type:'module'})
+ let finish=v=>{clearTimeout(limit);w.terminate();resolve(v)}
+ let limit=setTimeout(()=>finish([]),90000)
+ w.onerror=()=>finish([])
+ w.onmessage=ev=>finish(ev.data)
+ w.postMessage({title:z.title,rule:z.rule})
+ })
+}
+function restore(h){
+ let z=unpack(h.d)
+ if(h.story?.length===2&&Array.isArray(h.story)&&h.story.every(x=>typeof x==='string'&&x.length<180))z.story=h.story
+ return z
+}
+async function create(q){
+q=q.trim();if(!q)return
+if(rec){let r=rec;rec=null;r.abort()}
+let n=++job,info=$('#status'),z=match(q)
+info.textContent='Собираю урок…'
+try{
+let d=z?{id:z.id,k:rnd(3)*2}:await research(q,x=>info.textContent=x)
+if(n!==job)return
+let h={uid:crypto.randomUUID(),title:z?.title||d.title,d}
+if($('#writer').checked){
+ info.textContent='Готовлю диалог с локальной моделью…'
+ h.story=await ai(unpack(d)).catch(()=>[])
+ if(job!==n)return
+ if(h.story.length!==2)toast('ИИ недоступен. Использую встроенный сценарий.')
+}
+let list=[h,...read('lessons')];save('lessons',list);report(0,h)
+}catch{if(n===job)info.textContent='Не удалось найти достаточно материала. Уточните название или выберите тему из подсказок.'}
+}
+const source=z=>z.page?`<p class="note">Фрагменты статьи «<a href="https://ru.wikipedia.org/?curid=${z.page}" target="_blank" rel="noopener noreferrer">${e(z.title)}</a>», авторы Википедии, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Адаптировано для заданий.</p>`:''
+function report(i,h=read('lessons')[i]){
+let z=restore(h),scores=read(h.uid)
+link=base+'#lesson='+encode({uid:h.uid,d:h.d,story:h.story})
+render(back('teacher','В студию')+`<section class="paper"><small>Урок готов</small><h2>${e(z.title)}</h2><p>Ученик откроет ссылку и сразу выберет стиль мультфильма.</p><input readonly aria-label="Ссылка" value="${e(link)}"><div class="actions">${main('copy','Скопировать ссылку')}${btn('preview','Посмотреть урок','secondary')}</div><details><summary>Посмотреть вопросы и ответы</summary>${z.story?z.story.map(x=>'<p>'+e(x)+'</p>').join(''):''}${z.items.map(v=>'<p>'+e(v.q)+'</p><strong>'+e(v.why[0])+'</strong>').join('')}${source(z)}</details><h3>Получено результатов · ${scores.length}</h3><p>Верно сразу — ${scores.filter(x=>!x.b).length}. После разбора — ${scores.filter(x=>x.b&&!x.last).length}. Нужно повторить — ${scores.filter(x=>x.last).length}.</p><p class="note">Откройте ссылку с результатом от ученика в этом браузере. Самоотчёты подходят для практики, их можно менять.</p></section>`,'report')
+}
+function setup(){
+run=crypto.randomUUID();fun=null;style=0;b=3;last=3;paused=false
+render(back()+`<section class="paper center"><small>${e(t.s)} · Без регистрации</small><h2>${e(t.title)}</h2><h3>Как будем общаться?</h3><div class="actions">${btn('fun','😎 С мемами','choice')}${btn('calm','🙂 Без мемов','choice')}</div><h3>Как смотреть?</h3><div class="actions">${['Кино','По шагам','Без звука'].map((l,i)=>btn('style:'+i,l,'style '+(!i?'selected':''))).join('')}</div><p id="desc">Герои сами ведут историю. Остановить её можно в любой момент.</p>${main('play','Начать урок')}${source(t)}</section>`,'setup')
+$('.primary').disabled=true
+}
+function bar(n){
+return `<div class="row"><small>${e(t.title)}</small>${btn('exit','Выйти','back')}</div><div class="steps">${['Сюжет','Прогноз','Разбор','Опыт','Проверка'].map((s,i)=>`<span class="${i<=n?'lit':''}">${s}</span>`).join('')}</div>`
+}
+function intro(){
+let id=t.id
+let ids=id==='1-9'?[fun?'pizza0':'pizza2','start1']:id==='0-3'?[fun?'floor0':'intro1','floor1']:id==='2-1'?[fun?'space0':'space3','start1']:[fun?'intro0':'intro1','start1']
+seq=t.story?t.story.map((x,i)=>['','intro',x]):ids.map(key=>[key,'intro']);idx=0;film(false)
+}
+function branch(){
+let v=t.items[0],id=t.id
+seq=[]
+let push=(key,phase,line)=>seq.push([key,phase,line])
+if(!b)push('wow0','guess')
+else if(b===3)push('help0','guess')
+else if(id==='1-9'){push(b===1?'rush0':'load0','guess');push(b===1?'rush1':'load1','guess')}
+else if(id==='0-3'){push(b===1?'tape0':'row0','guess');push(b===1?'tape1':'row1','guess')}
+else{push('compare0','guess');push(get(id)&&v.why[b]===get(id).make(0).why[b]?id+'-'+b:'','guess',v.why[b])}
+if(fun&&b&&b!==3)push(id==='1-9'?'pizza1':rnd(2)?'joke0':'joke1','joke')
+if(id==='1-9'){push('pizza3','guess');push('force0','heavy');push('force1','solve')}
+else if(id==='0-3'){push('tile0','row');push('tile1','solve')}
+else if(id==='2-1'){push('space1','satellite');push('space2','solve')}
+else push('','solve',t.rule)
+push('','solve',v.why[0])
+idx=0;film(true)
+}
+function film(after){
+let [key,phase,custom]=seq[idx],speaker=(key?/[13]$/.test(key):idx%2)?'Пип':'Боб',line=custom||lines[key],v=t.items[0]
+let pic=phase==='intro'?opening(t,idx,speaker):scene(t,v,b,phase,speaker)
+render(`<section class="player">${bar(after?2:0)}<div class="screen ${paused?'paused':''}">${pic}<span class="count">${idx+1} / ${seq.length}</span></div>
+<div class="speech"><b>${speaker}</b> ${e(line)}</div>
+<div class="row controls">${btn('repeat','↻ Повторить')}${btn('pause',paused?'▶ Дальше':'Ⅱ Пауза')}${btn('speed',delay===1?'1×':'0,85×')}${main('next',idx===seq.length-1?after?'В опыт':'К вопросу':'Далее')}</div>${btn(after?'lab':'question',after?'Перейти к опыту':'Перейти к вопросу','back')}</section>`,after?'movie':'intro')
+if(!paused)say(key,line,style===1?null:advance)
+}
+function advance(){
+let after=state==='movie';paused=false
+if(++idx<seq.length)film(after);else after?experiment():question(0)
+}
 function question(j){
-let v=items[j],order=[0,1,2]
-for(let i=2;i;i--){let a=Math.floor(Math.random()*(i+1));[order[i],order[a]]=[order[a],order[i]]}
-rerun=()=>question(j)
-shell(`<p>${j?'Примени правило ещё раз без подсказки.':p.stats?.[t.id]?'Вспомни прошлый разбор. Что получится сейчас?':'Выбери ответ. Можно ошибаться!'}</p><h2>${esc(v.q)}</h2><div class="answers">${order.map((a,i)=>btn('answer:'+j+a,'<b>'+'АБВ'[i]+'</b>'+esc(v.a[a]))).join('')}</div>${btn('answer:'+j+'3','Пока не знаю','soft')}`,j*2)
-say(j?'check':null,v.q)
+let v=t.items[j]
+render(`<section class="player">${bar(j?4:1)}<section class="paper"><small>${j?'Новая задача':'Твой прогноз'}</small><h2>${e(v.q)}</h2><div class="answers">${shuffle([0,1,2]).map((i,k)=>btn('answer:'+i,'<b>'+'АБВ'[k]+'</b>'+e(v.a[i]))).join('')}</div>${btn('answer:3','Пока не знаю','back')}${btn('repeat',icon('sound')+' Повторить','back')}</section></section>`,j?'check':'question')
+say('',v.q)
 }
-function movie(n){
-let v=items[0],b=first,ok=b===0,unknown=b===3,repeat=b!==0&&p.stats?.[t.id]?.first===b
-let text=n===2?t.rule+' '+v.why[0]:unknown?'Начнём с примера. '+t.rule:ok?'Верно! '+v.why[0]:v.why[b]
-let newton=t.id==='1-9'||(v.kind==='race'&&v.q.includes('тележку'))
-let joke=mode?(ok?'Пингвин ставит лайк!':unknown?'Боб тоже начал с нуля.':b===1?'У Боба завис калькулятор…':'Пип нашёл потерянный шаг!'):''
-let prompt=v.kind==='area'?'Что закроет весь пол?':v.kind==='edge'?'Что нужно измерить?':v.kind==='time'?'Какая дата подходит?':'Какой ответ выдержит проверку?'
-let a=v.kind==='area'?['Все ряды','Только край']:v.kind==='edge'?['Весь край','Только пол']: [v.a[0],v.a[b===1?2:1]]
-let options=[0,1];if(Math.random()<.5)options.reverse()
-rerun=()=>movie(n)
-shell(`<div class="film">${frame(v,b,n,mode)}</div>${newton?`<div class="experiment"><label>Сила · <b id="fn"></b> Н<input id="force" type="range" min="1" max="36" value="${v.x*3}"></label><label>Масса · <b id="mn"></b> кг<input id="mass" type="range" min="1" max="9" value="3"></label><output id="out"></output></div>`:''}<h3>${n===2?'Развязка':unknown?'Разберём по шагам':(ok?'Верно':'Твой ответ')+' · '+esc(v.a[b])}</h3><p>${repeat&&n!==2?'Такая ошибка уже встречалась. Сравни два варианта. ':''}${esc(text)}</p>${n===2?primary('test','Проверить себя'):`<strong>${esc(prompt)}</strong><div class="actions">${options.map(i=>btn('try:'+i,esc(a[i]),'soft')).join('')}</div><p id="help" role="status">${joke}</p>`}`,1)
-if(newton){
-const update=()=>{let f=+$('#force').value,m=+$('#mass').value,a=f/m
-$('#fn').textContent=f;$('#mn').textContent=m;$('#out').textContent='Ускорение ≈ '+Number(a.toFixed(2)).toLocaleString('ru-RU')+' м/с²'
-let car=$('.race');car.querySelector('text').textContent=m+' кг';car.style.animationDuration=(4.8/Math.sqrt(a))+'s';car.style.setProperty('--dx','280px')
-$('.movie>text').textContent='Измени силу или массу'
+function experiment(){
+let v=t.items[0],id=t.id,task='',ui=''
+lab={m:4,f:v.x*3,rows:1,year:v.y,choice:b===1?1:2}
+if(id==='1-9'){
+task='Добейся ускорения '+v.x+' м/с². Измени силу или массу.'
+ui='<label>Сила <output id="f"></output><input type="range" min="1" max="45" id="force" value="'+lab.f+'"></label><label>Масса <output id="m"></output><input type="range" min="1" max="9" id="mass" value="4"></label>'
+}else if(id==='0-3'){
+task='Закрой весь пол. В каждом ряду '+v.x+' плиток.'
+ui=btn('minus','− Ряд','secondary')+btn('plus','+ Ряд','secondary')
+}else if(v.kind==='time'){
+task=v.q;ui=shuffle(v.a).map(a=>btn('year:'+a,e(a),'chip')).join('')
+}else{
+task=v.q;ui=shuffle([0,1,2]).map(i=>btn('select:'+i,e(v.a[i]),'chip')).join('')
 }
-$('#force').oninput=$('#mass').oninput=update;update()
+render(`<section class="player">${bar(3)}<div class="screen"></div><h3>${e(task)}</h3><div class="actions lab">${ui}</div><p id="feedback" aria-live="polite"></p>${main('test','Проверить себя')}${btn('branch','Повторить разбор','back')}</section>`,'lab')
+if($('#mass'))$('#mass').oninput=$('#force').oninput=()=>{lab.f=+$('#force').value;lab.m=+$('#mass').value;paint()}
+paint();say('play0',lines.play0)
 }
-let original=catalog.find(z=>z.id===t.id)
-if(n===1&&original&&!repeat&&[1,2].includes(b)&&v.why[b]===original.make(0).why[b]){
-let id=t.id+'-'+b
-say(mode?[{area:'joke_area',edge:'joke_perimeter'}[v.kind]||(b===1?'reaction_surprise':'reaction_gaming'),id]:[id],text)
-}else say(n===2?null:ok?mode?'correct_fun':'correct':unknown?'reaction_unknown':mode?({area:'joke_area',edge:'joke_perimeter'}[v.kind]||(b===1?'reaction_surprise':'reaction_gaming')):'reaction_curious',text)
-}
-function finish(){
-p.stats??={};let o=p.stats[t.id],days=last?0:first?1:Math.min(14,3+(o?.streak||0)*2)
-p.stats[t.id]={first,last,title:t.title,count:(o?.count||0)+1,streak:last||first?0:(o?.streak||0)+1,due:Date.now()+days*86400000,rule:t.rule};keep()
-result()
-if(t.items)api(t.id,{first,last,attempt}).catch(()=>toast('Результат сохранён только на устройстве'))
+function paint(){
+let v=t.items[0],id=t.id,msg='',ok=false
+if(id==='1-9'){
+$('#f').textContent=lab.f+' Н';$('#m').textContent=lab.m+' кг';ok=lab.f===lab.m*v.x
+msg=lab.f>lab.m*v.x?'Слишком быстро. Увеличь массу или уменьши силу.':'Медленнее цели. Уменьши массу или увеличь силу.'
+}else if(id==='0-3'){ok=lab.rows===3;msg='Не хватает ещё '+(3-lab.rows)*v.x+' плиток.'}
+else {let i=v.kind==='time'?v.a.indexOf(String(lab.year)):lab.choice;ok=i===0;msg=v.why[i]}
+$('.screen').innerHTML=scene(t,v,b,ok?'solve':'guess','',lab)
+$('#feedback').textContent=ok?'Получилось! '+(id==='1-9'?'Обе тележки разгоняются одинаково.':v.why[0]):msg
+$('.primary').disabled=!ok
 }
 function result(){
-rerun=result;let v=items[1],o=p.stats[t.id],line=(last===3?t.rule:last?v.why[last]:'')+' '+v.why[0]
-shell(`${t.items?'<div class="summary">Скопируй ссылку и отправь учителю. В ней только код задания и номера ответов.<br>'+btn('send','Скопировать результат','soft')+'</div>':''}<h2>${last?'Ещё немного практики':first?'Получилось со второй попытки!':'Обе задачи решены!'}</h2><p>${esc(v.q)}</p><p>Твой ответ — ${esc(v.a[last]||'Пока не знаю')}. Верный ответ — <strong>${esc(v.a[0])}</strong>.</p><div class="summary">${esc(line)}</div><p>${last?'Попробуй ещё раз сейчас.':'Повторение — '+new Date(o.due).toLocaleDateString('ru-RU')}</p>${primary(last?'start:'+t.id:'progress',last?'Ещё раз':'Мой прогресс')}`,3)
-say(last?'reaction_friend':'done',line)
+let v=t.items[1]
+link=uid?base+'#result='+encode({uid,run,b,last}):null
+render(`<section class="paper"><small>${e(t.title)}</small><h2>${last?'Попробуем ещё раз?':b?'Теперь получилось!':'Обе задачи решены!'}</h2><p>${e(v.q)}</p><p>Твой ответ — ${e(v.a[last]||'Пока не знаю')}. ${e(last&&last!==3?v.why[last]:'')}</p><h3>${e(v.why[0])}</h3><p>${e(t.rule)}</p><div class="actions">${last?main('lab','Ещё опыт'):''}${uid?main('copy','Скопировать результат'):''}${btn('save','Сохранить у себя','secondary')}${btn('exit','На главную','chip')}</div><p class="note">${uid?'Отправь ссылку с результатом учителю. ':''}Прогресс сохранится в этом браузере только по твоему желанию.</p>${source(t)}</section>`,'result')
+say(last?'retry1':'end0',last?lines.retry1:lines.end0)
 }
-function progress(){
-wrap('<article><h2>Мой прогресс</h2><p>'+esc(profile)+' · На этом устройстве</p>'+Object.entries(p.stats||{}).reverse().map(([id,o])=>`<section class="summary"><h3>${esc(o.title)}</h3>${o.last?'Нужно повторить':o.first?'Решено после разбора':'Решено самостоятельно'} · ${o.count} прохожд.<p>${esc(o.rule)}</p>${catalog.some(z=>z.id===id)||assigned?.id===id?btn('start:'+id,'Повторить · '+new Date(o.due).toLocaleDateString('ru-RU'),'soft'):'Открой ссылку учителя'}</section>`).join('')+primary('home','Выбрать урок')+'</article>','progress')
+function saved(){let a=read('saved');render(back()+'<section class="paper"><h2>Сохранённое</h2><p>Только в этом браузере</p>'+(a.map((x,i)=>btn('open:'+i,e(x.t.title)+' · '+(x.last?'Повторить':'Пройдено')+icon('arrow'),'list')).join('')||'Пока нет сохранённых уроков.')+'</section>')}
+function route(){
+let h=location.hash
+if(!h)return home()
+try{
+if(h.startsWith('#lesson=')){
+let legacy=decode(h.slice(8))
+if(legacy.items&&legacy.id&&typeof legacy.id==='string'&&!legacy.d){
+let f=legacy.items.map(v=>({q:v.q,a:v.a,why:v.why}))
+t=unpack({id:'ref',title:legacy.title,s:legacy.s,rule:legacy.rule,page:1,items:f});delete t.page;uid=null;setup();toast('Архивный урок · доступен без отчёта');return
 }
-function profiles(){
-wrap(`<article><h2>Кто учится?</h2><p>Используй псевдоним. Профили хранятся в этом браузере и доступны всем, кто им пользуется.</p><div class="actions">${read('names',['Гость']).map(a=>btn('pick:'+a,esc(a),'soft')).join('')}</div><form><input required maxlength="20" placeholder="Новый псевдоним"><button class="primary">Войти</button></form></article>`,'profile')
-$('form').onsubmit=e=>{e.preventDefault();pick($('input').value.trim())}
+let obj=decode(h.slice(8));if(!/^[a-f0-9-]{36}$/.test(obj.uid))throw Error();uid=obj.uid;t=restore(obj);setup()
+}else if(h.startsWith('#result=')){
+let d=decode(h.slice(8)),i=read('lessons').findIndex(x=>x.uid===d.uid)
+if(i<0){home();toast('Открой ссылку в браузере автора задания');return}
+if(![d.b,d.last].every(n=>[0,1,2,3].includes(n))||!/^[a-f0-9-]{36}$/.test(d.run))throw Error()
+render(back()+'<section class="paper"><h2>'+e(read('lessons')[i].title)+'</h2><p>Прогноз — '+(d.b?'понадобился разбор':'верно')+'. Проверка — '+(d.last?'повторить':'верно')+'.</p>'+main('accept','Добавить в отчёт')+'</section>')
+$('.primary').onclick=()=>{let a=read(d.uid);if(!a.some(x=>x.run===d.run))save(d.uid,[...a,d]);report(i)}
+}else home()
+}catch{home();toast('Ссылка повреждена или создана в старой версии')}
 }
-function pick(a){if(!a)return;save('names',[...new Set([...read('names',['Гость']),a])]);save('active',a);profile=a;p=read('user'+a,{});sound=p.sound!==false;mode=null;home()}
-
-const baseURL=location.href.split(/[?#]/)[0]
-const encode=obj=>btoa(unescape(encodeURIComponent(JSON.stringify(obj))))
-const decode=x=>JSON.parse(decodeURIComponent(escape(atob(x))))
-const validId=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
-function addResult(id,r){
-if(!validId(id)||!validId(r.attempt)||![0,1,2,3].includes(r.first)||![0,1,2,3].includes(r.last))throw Error()
-let rows=read('scores'+id,[])
-if(!rows.some(x=>x.attempt===r.attempt))save('scores'+id,[...rows,{first:r.first,last:r.last,attempt:r.attempt,n:1}])
-}
-async function api(id,data,secret){
-if(id==='new'){
-let key=crypto.randomUUID()
-save('activity'+key,data)
-return {id:key,secret:true}
-}
-if(secret)return read('scores'+id,[])
-addResult(id,data)
-}
-async function copyLink(link){
-try{await navigator.clipboard.writeText(link);toast('Ссылка скопирована')}catch{prompt('Скопируй ссылку',link)}
-}
-const field=(name,label,value='',max=400)=>`<label>${label}<input required maxlength="${max}" name="${name}" value="${esc(value)}"></label>`
-function teacher(z){
-let d=z?{s:z.s,title:z.title,g:z.g,rule:z.rule,items:[z.make(0),z.make(1)]}:draft||read('draft',{})
-wrap(`<article><h2>Студия учителя</h2><p>Назови тему или продиктуй вопрос. После паузы текст сохранится в черновике. Распознавание речи может использовать сервис браузера. Не называй личные данные.</p>
-<div class="actions">${btn('record',icon('mic')+' Записать','primary')}<span id="status" role="status">Диктовка в выбранное поле</span></div>
-<label>Готовый сценарий<select id="template"><option value="">Своя тема</option>${catalog.map(x=>`<option value="${x.id}" ${x.id===z?.id?'selected':''}>${x.g} · ${x.title}</option>`).join('')}</select></label>
-<form><div class="pair">${field('s','Предмет',d.s,60)}<label>Класс<select name="g">${grades(d.g)}</select></label></div>${field('title','Тема',d.title,100)}${field('rule','Правило простыми словами',d.rule)}
-${[0,1].map(i=>{let v=d.items?.[i];return `<fieldset><legend>${i?'Самостоятельная проверка':'Первый вопрос'}</legend>${field('q'+i,'Условие',v?.q)}${[0,1,2].map(j=>`<div class="pair">${field('a'+i+j,j?'Ошибка '+j:'Верный ответ',v?.a[j])}${field('w'+i+j,j?'Почему это ошибка?':'Ход решения',v?.why[j])}</div>`).join('')}</fieldset>`}).join('')}
-<p>Любой, у кого есть ссылка, увидит задание. Ученик сможет прислать ссылку с результатом. Открой её в этом браузере и подтверди добавление в отчёт. Имена не передаются.</p><button class="primary">Создать ссылку ${icon('arrow')}</button></form>
-<h3>Мои задания</h3>${history.map((h,i)=>btn('report:'+i,esc(h.title)+icon('arrow'),'soft')).join('')||'Пока пусто'}</article>`,'teacher')
-let f=$('form'),target=f.elements.title
-function collect(){
-let val=k=>f.elements[k].value.trim()
-return {s:val('s'),title:val('title'),rule:val('rule'),g:+val('g'),items:[0,1].map(i=>({q:val('q'+i),a:[0,1,2].map(j=>val('a'+i+j)),why:[0,1,2].map(j=>val('w'+i+j))}))}
-}
-f.onfocusin=e=>{if(e.target.tagName==='INPUT'){target=e.target;$('#status').textContent='Поле · '+target.parentNode.firstChild.textContent}}
-f.oninput=()=>{draft=collect();save('draft',draft)}
-$('#template').onchange=e=>{draft={};teacher(catalog.find(x=>x.id===e.target.value))}
-$('[data-a=record]').onclick=e=>{
-e.stopPropagation()
-if(rec){rec.stop();return}
-let C=window.SpeechRecognition||window.webkitSpeechRecognition,info=$('#status'),button=e.currentTarget
-if(!C){info.textContent='Диктовка недоступна. Попробуй Chrome или ввод с клавиатуры.';target.focus();return}
-let r=rec=new C(),input=target,prev=input.value,failed=false,timeout
-r.lang='ru-RU';r.interimResults=true;r.continuous=true
-r.onresult=ev=>{
-if(rec!==r)return
-let line=Array.from(ev.results,x=>x[0].transcript).join(' ').trim()
-input.value=(prev+' '+line).trim().slice(0,input.maxLength);f.oninput()
-info.textContent=line;clearTimeout(timeout);timeout=setTimeout(()=>r.stop(),2200)
-}
-r.onerror=()=>{failed=true;info.textContent='Проверь доступ к микрофону и распознаванию речи.'}
-r.onend=()=>{clearTimeout(timeout);if(rec!==r)return;rec=null;button.innerHTML=icon('mic')+' Записать';if(!failed&&input===f.elements.title&&!prev&&!f.elements.q0.value){
-let norm=x=>x.toLowerCase().replace(/ё/g,'е').replace(/[^а-я0-9 ]/gi,'').trim()
-let found=catalog.find(x=>norm(input.value).includes(norm(x.title)))
-if(found){teacher(found);$('form').oninput();toast('Подставлен сценарий. Проверь вопросы.');return}
-}
-if(!failed)info.textContent=input.value!==prev?'Черновик сохранён':'Не слышно речи. Попробуй ещё раз.'}
-try{r.start();button.textContent='◉ Стоп';info.textContent='Слушаю…'}catch{rec=null;info.textContent='Не удалось начать запись'}
-}
-f.onsubmit=async e=>{
-e.preventDefault();let data=collect()
-if(data.items.some(v=>new Set(v.a.map(x=>x.toLowerCase())).size!==3))return toast('Варианты ответа должны отличаться')
-if(z&&JSON.stringify(data.items)===JSON.stringify(d.items.map(({q,a,why})=>({q,a,why}))))data.items=d.items
-let button=f.querySelector('button');button.disabled=true
-try{let key=await api('new',data);history.unshift({...key,title:data.title});save('lessons',history);draft=null;save('draft',{});report(0)}catch{toast('Не удалось создать ссылку. Проверь поля и соединение.');button.disabled=false}
-}
-}
-async function report(i){
-let h=history[i],link=baseURL+'#lesson='+encode({id:h.id,...read('activity'+h.id,{})})
-wrap(`<article><h2>${esc(h.title)}</h2><label>Ссылка для учеников ${location.hostname==='127.0.0.1'?'· работает только на этом компьютере':''}<input readonly value="${esc(link)}"></label><div class="actions">${btn('copy','Копировать ссылку','primary')}${btn('report:'+i,'Обновить','soft')}</div><div id="report">Загружаем отчёт…</div>${btn('teacher','В студию','soft')}</article>`,'teacher')
-try{let rows=await api(h.id,null,h.secret),count=fn=>rows.filter(fn).reduce((a,r)=>a+r.n,0)
-if($('#report'))$('#report').innerHTML=`<h3>Завершено попыток · ${count(()=>true)}</h3><p>Верно сразу — ${count(r=>!r.first)}<br>Справились после ошибки — ${count(r=>r.first&&!r.last)}<br>Нужно повторить — ${count(r=>r.last)}</p><p>Первый вопрос · ошибка 1 — ${count(r=>r.first===1)}, ошибка 2 — ${count(r=>r.first===2)}, без ответа — ${count(r=>r.first===3)}</p>`}catch{toast('Отчёт недоступен')}
-}
-root.onclick=e=>{
-let el=e.target.closest('button[data-a]');if(!el)return
-let [a,...rest]=el.dataset.a.split(':'),k=rest.join(':')
+root.onclick=ev=>{
+let el=ev.target.closest('[data-a]');if(!el)return
+let [a,k]=el.dataset.a.split(':')
 switch(a){
-case 'sound':sound=!sound;p.sound=sound;keep();el.innerHTML=icon(sound?'sound':'mute');el.ariaLabel=sound?'Выключить звук':'Включить звук';if(sound)again?.();else stop();break
-case 'home':home();break
-case 'profile':profiles();break
-case 'pick':pick(k);break
-case 'progress':progress();break
+case 'home':case 'exit':if(location.hash)history.replaceState(null,'',base);home();break
+case 'student':student();break
 case 'teacher':teacher();break
+case 'saved':saved();break
+case 'record':record();break
+case 'quick':create(get(k).title);break
 case 'report':report(+k);break
-case 'copy':copyLink($('input').value);break
-case 'send':copyLink(baseURL+'#result='+encode({id:t.id,first,last,attempt}));break
-case 'accept':addResult(incoming.id,incoming);report(history.findIndex(x=>x.id===incoming.id));break
-case 'fun':case 'calm':mode=a==='fun';if(screen==='choose')start(t.id);else{document.querySelectorAll('.modes button').forEach(x=>x.classList.toggle('chosen',x===el));if(assigned)start(assigned.id);else $('.between').scrollIntoView({behavior:'smooth'})}break
-case 'sub':subject=subjects[k-1]||'';document.querySelectorAll('.filters button').forEach(x=>x.classList.toggle('selected',x===el));cards();break
-case 'start':start(k);break
-case 'answer':if(k[0]==='0'){first=+k[1];movie(1)}else{last=+k[1];finish()}break
-case 'try':if(k==='0')movie(2);else{el.disabled=true;$('#help').textContent=t.rule;say('reaction_friend',t.rule)}break
+case 'copy':navigator.clipboard.writeText(link).then(()=>toast('Ссылка скопирована')).catch(()=>prompt('Скопируйте ссылку',link));break
+case 'preview':location.hash=link.split('#')[1];break
+case 'demo':uid=null;t=make(k,rnd(3)*2);setup();break
+case 'fun':case 'calm':fun=a==='fun';document.querySelectorAll('.choice').forEach(x=>x.classList.toggle('selected',x===el));$('.primary').disabled=false;break
+case 'style':style=+k;document.querySelectorAll('.style').forEach(x=>x.classList.toggle('selected',x===el));$('#desc').textContent=['Герои сами ведут историю. Остановить её можно в любой момент.','Переключай реплики сам в своём темпе.','Мультфильм с субтитрами без озвучки.'][style];sound=style!==2;$('.sound').innerHTML=icon(sound?'sound':'mute');break
+case 'play':intro();break
+case 'question':question(0);break
+case 'answer':if(state==='question'){b=+k;paused=false;branch()}else{last=+k;result()}break
+case 'next':advance();break
+case 'pause':paused=!paused;film(state==='movie');break
+case 'speed':delay=delay===1?.85:1;film(state==='movie');break
+case 'repeat':if(paused){paused=false;film(state==='movie')}else again?.();break
+case 'sound':sound=!sound;el.innerHTML=icon(sound?'sound':'mute');el.ariaLabel=sound?'Выключить звук':'Включить звук';if(!paused)again?.();break
+case 'lab':paused=false;experiment();break
+case 'minus':case 'plus':lab.rows=Math.max(0,Math.min(3,lab.rows+(a==='plus'?1:-1)));paint();break
+case 'year':lab.year=+k;paint();break
+case 'select':lab.choice=+k;paint();break
+case 'branch':branch();break
 case 'test':question(1);break
-case 'switch':mode=!mode;rerun();break
-case 'replay':sound=true;$('.audio').innerHTML=icon('sound');again?.();break
-case 'slow':slow=!slow;el.textContent=slow?'0,8×':'1×';again?.();break
+case 'save':if(save('saved',[{t,uid,b,last,run},...read('saved').filter(x=>x.run!==run)])){el.disabled=true;el.textContent='Сохранено'}break
+case 'open':{let x=read('saved')[k];uid=x.uid;t=x.t;setup();break}
 }}
 
-let incoming
-function launch(){
-assigned=null;mode=null
-try{
-if(location.hash.length>45000)throw Error()
-if(location.hash.startsWith('#lesson=')){
-let z=decode(location.hash.slice(8))
-if(!validId(z.id)||!Array.isArray(z.items)||z.items.length!==2||![z.s,z.title,z.rule].every(v=>typeof v==='string'&&v.length<=400)||!Number.isInteger(z.g)||z.g<1||z.g>11)throw Error()
-for(let v of z.items){
-if(typeof v.q!=='string'||!['a','why'].every(k=>Array.isArray(v[k])&&v[k].length===3&&v[k].every(l=>typeof l==='string'&&l.length<=400)))throw Error()
-if(!['groups','area','edge','race','time','sum','steps','water','light','heat','magnet'].includes(v.kind)||![v.x,v.y].every(n=>Number.isInteger(n)&&n>0&&n<=(v.kind==='time'?2200:16))){delete v.kind;delete v.x;delete v.y}
-}
-assigned=z
-}else if(location.hash.startsWith('#result=')){
-incoming=decode(location.hash.slice(8))
-let h=history.find(x=>x.id===incoming.id)
-if(!h){home();toast('Открой результат в браузере автора задания');return}
-if(![incoming.first,incoming.last].every(i=>[0,1,2,3].includes(i))||!validId(incoming.attempt))throw Error()
-wrap(`<article><h2>${esc(h.title)}</h2><p>Результат по ссылке. Первый ответ — ${incoming.first?'нужен разбор':'верно'}, проверка — ${incoming.last?'нужно повторить':'верно'}.</p>${primary('accept','Добавить в отчёт')}</article>`,'teacher');return
-}
-home()
-}catch{assigned=null;home();toast('Ссылка повреждена')}
-}
-window.onhashchange=launch
-launch()
+const icons={book:'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20',chart:'M4 20V14M11 20V5M18 20V9',mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4',sound:'M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18',mute:'M3 9H7L12 5V19L7 15H3ZM16 9L22 15M22 9L16 15',arrow:'M4 12H20M13 5L20 12L13 19',hat:'M2 9L12 4L22 9L12 14ZM6 12V17Q12 21 18 17V12M22 9V16',search:'M16 16L22 22M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10',user:'M4 21a8 7 0 0 1 16 0M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0'}
+const icon=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`
+
+window.onhashchange=route
+route()
