@@ -6,7 +6,7 @@ p.setDefaultTimeout(3000);p.on('pageerror',e=>{errors.push(e.message);console.er
 const url=process.env.TEST_URL||require('node:url').pathToFileURL(process.cwd()+'/').href
 const go=f=>p.goto(url+f), click=s=>p.locator('#task').getByRole('button',{name:s,exact:true}).click()
 const fill=async vals=>{for(let [i,v] of vals.entries())await p.locator('#task input:visible:not([type=checkbox])').nth(i).fill(String(v))}
-const proof=async()=>{let [a,b,c,d]=(await p.locator('#task p').allTextContents()).find(x=>x.match(/\d+\/\d+/g)?.length===2).match(/\d+/g).map(Number);await fill([a*d>b*c?'>':a*d<b*c?'<':'=',a*d,b*c])}
+const proof=async()=>{let [a,b,c,d]=(await p.locator('#task p,#task h3').allTextContents()).find(x=>x.match(/\d+\/\d+/g)?.length===2).match(/\d+/g).map(Number);await fill([a*d>b*c?'>':a*d<b*c?'<':'=',a*d,b*c])}
 const scene=async()=>{await p.evaluate(()=>player.seek(player.scene.durationMs));await p.waitForTimeout(800)}
 try{
  for(let width of [1280,390,320]){
@@ -33,9 +33,17 @@ try{
  assert.equal(await p.evaluate(()=>diagnosticResult.strategy),key)
  }
  console.log('Preview + mastery + 4 branches OK')
- await click('Разобраться с Пиком');await p.waitForTimeout(550);await p.screenshot({path:'../film.png'})
- await scene();await p.locator('#task select[aria-label="Прогноз долей"]').selectOption('<');await click('Сравнить доли');await click('Продолжить');await scene()
- await p.locator('#task textarea').first().fill('У меня есть доказательство');await click('Отправить аргумент')
+ assert.equal(await p.locator('#task textarea').count(),0)
+ await click('Разобраться с Пиком');await p.waitForTimeout(1550)
+ assert(await p.evaluate(()=>recordedAudio?.currentTime>0))
+ await p.locator('#rewind').click();await p.waitForTimeout(160)
+ assert(await p.evaluate(()=>player.time<700&&player.playing))
+ await p.locator('#pause').click();assert(await p.evaluate(()=>!player.playing))
+ await p.locator('#play').click();await p.waitForTimeout(480)
+ console.log('Audio + rewind + pause OK')
+ await p.screenshot({path:'../film.png'})
+ await scene();await p.screenshot({path:'../experiment.png'});await p.locator('#task select[aria-label="Прогноз долей"]').selectOption('<');await click('Сравнить доли');await click('Продолжить');await scene()
+ await p.screenshot({path:'../argument.png'});await p.locator('#task textarea').first().fill('У меня есть доказательство');await click('Отправить аргумент')
  assert((await p.locator('#task').innerText()).includes('Свободный ответ не оценён'))
  await click('Показать расчёт');await fill([12,16,'<']);await click('Проверить вычисления');await click('Продолжить')
  await fill(['=',0,0]);await click('Проверить');await click('Новая задача')

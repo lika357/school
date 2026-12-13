@@ -13,3 +13,8 @@
 main{padding-bottom:54px}.sheet summary{cursor:pointer}.roles{flex-wrap:wrap}
 @media(max-width:760px){.hero .hero-art{min-height:235px;padding:12px}.cast{min-height:230px;max-width:330px}.cast b{font-size:13px;top:3%;padding:7px 13px}.hero h1{font-size:clamp(29px,8vw,48px)}.section-head{flex-wrap:wrap}.roles>*{justify-content:center}.hero .hero-copy{padding-bottom:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[data-theme=dark] .hero-art:before{background:radial-gradient(ellipse at 75% 15%,#386a50,transparent 58%),linear-gradient(140deg,#1d372d,#235456)}
+[data-theme=dark] .cast b{color:#dffbea;background:#142b24}
+[data-theme=dark] .sheet input{color:#f2fff8;background:#102019}
+[data-theme=dark] .sheet a:not(.btn),[data-theme=dark] .section-head a{color:#96efbe}
+[data-theme=dark] .lesson-card[aria-pressed=true]{box-shadow:inset 0 0 0 3px #8df0b6}

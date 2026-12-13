@@ -36,3 +36,20 @@ $('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.e
 document.onfullscreenchange=()=>{$('expand').textContent=document.fullscreenElement?'Свернуть':'На весь экран'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)$('pause').click()})
 window.addEventListener('pagehide',()=>{stopMic();speechCancel();player.pause()})
+if(typeof castAudio!=='undefined')for(const [key,url] of Object.entries(castAudio))recordedVoice.set(key,url)
+const voiceToggle=$('voice')
+try{voiceToggle.checked=localStorage.getItem('mirror-voices')!=='off'}catch{}
+voiceToggle.addEventListener('change',()=>{try{localStorage.setItem('mirror-voices',voiceToggle.checked?'on':'off')}catch{}})
+function interruptFilm(){
+ serial++;ended=false;player.pause();speechCancel()
+}
+$('rewind').onclick=()=>{interruptFilm();player.seek(0);player.play()}
+$('pause').onclick=interruptFilm
+$('play').onclick=()=>{if(!player.playing){ended=false;player.play()}}
+let resumeSeek=false
+$('seek').oninput=()=>{
+ resumeSeek=resumeSeek||player.playing
+ const fraction=Number($('seek').value)/1000
+ interruptFilm();player.seek(Math.min(player.scene.durationMs-1,player.scene.durationMs*fraction))
+}
+$('seek').onchange=()=>{if(resumeSeek)player.play();resumeSeek=false}

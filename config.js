@@ -14,3 +14,19 @@ function makeRecord(e,selection,probes,status){
  if(status==='open')Object.assign(record,{strategy:diagnosticResult.strategy,method:m==='fraction'?diagnosticResult.method:e.goal,confidence:diagnosticResult.confidence,diagnosis:c.diagnosis,generation:diagnosticResult.generation})
  return record
 }
+function resetStep(){
+ if(document.body.classList.contains('developer'))return
+ requestAnimationFrame(()=>{
+ const task=document.getElementById('task')
+ if(!task.hidden){
+ task.tabIndex=-1;task.focus({preventScroll:true})
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)task.animate([{opacity:.3,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}],{duration:205})
+ }
+ scrollTo({top:0,behavior:'instant'})
+ })
+}
+function fractionExample(root){
+ const sample=el('details');sample.className='example'
+ sample.append(el('summary','Как записать ответ?'),el('p','Пример для другой пары. Сравним 1/5 и 1/2. Перепишем обе дроби в десятых. В три поля по порядку впиши <, 2/10 и 5/10.'))
+ root.append(sample)
+}
