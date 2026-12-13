@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "hook": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "reply": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 44
+    },
+    "gag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 55
+    },
+    "camera": {
+      "type": "string",
+      "enum": [
+        "wide",
+        "left",
+        "right",
+        "center",
+        "pik",
+        "evidence"
+      ]
+    },
+    "stance": {
+      "type": "string",
+      "enum": [
+        "defend_true",
+        "defend_error"
+      ]
+    }
+  },
+  "required": [
+    "hook",
+    "reply",
+    "gag",
+    "camera",
+    "stance"
+  ]
+}

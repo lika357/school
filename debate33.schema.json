@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "verdict": {
+      "enum": [
+        "accepted",
+        "partial",
+        "incorrect",
+        "uncertain"
+      ]
+    },
+    "speaker": {
+      "enum": [
+        "pik"
+      ]
+    },
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "emotion": {
+      "enum": [
+        "realize",
+        "joy",
+        "think",
+        "focus",
+        "skeptic",
+        "neutral"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 11
+      },
+      "minItems": 0,
+      "maxItems": 12
+    },
+    "camera": {
+      "enum": [
+        "wide",
+        "center",
+        "left",
+        "right",
+        "pik",
+        "evidence"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "argumentType": {
+      "enum": [
+        "calculation",
+        "observation",
+        "comparison",
+        "counterexample",
+        "explanation",
+        "unclear"
+      ]
+    },
+    "correctClaims": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "maxLength": 180
+      }
+    },
+    "incorrectClaims": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "maxLength": 180
+      }
+    },
+    "missingConcept": {
+      "type": "string",
+      "maxLength": 180
+    },
+    "nextQuestion": {
+      "type": "string",
+      "maxLength": 180
+    },
+    "hintLevel": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "nextAction": {
+      "enum": [
+        "ask",
+        "show_evidence",
+        "accept",
+        "offer_help"
+      ]
+    }
+  },
+  "required": [
+    "verdict",
+    "speaker",
+    "line",
+    "emotion",
+    "evidence",
+    "camera",
+    "reason",
+    "argumentType",
+    "correctClaims",
+    "incorrectClaims",
+    "missingConcept",
+    "nextQuestion",
+    "hintLevel",
+    "nextAction"
+  ]
+}

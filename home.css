@@ -1,0 +1,15 @@
+.cast{width:100%;height:100%;position:relative;min-height:320px;display:grid;place-items:center}
+.hero-art .cast img{position:absolute;width:43%;bottom:14%;left:0;filter:drop-shadow(0 13px 6px #143d3721);mix-blend-mode:normal;transform:rotate(-9deg)}
+.hero-art .cast img:nth-child(2){left:auto;right:0;transform:rotate(9deg)}
+.hero-art .cast img:nth-child(3){width:56%;left:22%;bottom:3%;transform:none;animation:float 3s ease-in-out infinite}
+.cast b{position:absolute;top:7%;transform:rotate(-5deg);background:white;color:#142b24;padding:12px 20px;border-radius:22px 22px 22px 0;box-shadow:0 6px 20px #143d3715}
+@keyframes float{50%{transform:translateY(-7px)}}
+.lesson-card img{position:absolute;right:-4%;bottom:-10%;width:36%;transform:rotate(-10deg);z-index:-1}
+.sheet{padding:clamp(18px,4vw,36px);border:1px solid var(--line);border-radius:28px;background:var(--white);margin:18px 0;overflow-wrap:anywhere}
+[data-theme=dark] .sheet{background:#172b24}.sheet p{margin:12px 0}.sheet input{color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+#pair:not([hidden]){display:flex;gap:12px;margin:18px 0}.sheet label{flex:1}
+.lesson-card[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--green)}
+.section-head a,.sheet a:not(.btn){color:var(--green);font-weight:700}
+main{padding-bottom:54px}.sheet summary{cursor:pointer}.roles{flex-wrap:wrap}
+@media(max-width:760px){.hero .hero-art{min-height:235px;padding:12px}.cast{min-height:230px;max-width:330px}.cast b{font-size:13px;top:3%;padding:7px 13px}.hero h1{font-size:clamp(29px,8vw,48px)}.section-head{flex-wrap:wrap}.roles>*{justify-content:center}.hero .hero-copy{padding-bottom:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

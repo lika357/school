@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "selection": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "reasoning": {
+      "type": "string",
+      "enum": [
+        "correct",
+        "partial",
+        "incorrect",
+        "uncertain"
+      ]
+    },
+    "diagnosis": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400
+    },
+    "strategy": {
+      "enum": [
+        "numerator",
+        "denominator",
+        "foundation",
+        "equivalence",
+        "slip",
+        "uncertain"
+      ]
+    },
+    "confidence": {
+      "enum": [
+        "hypothesis",
+        "insufficient_information"
+      ]
+    },
+    "clarification": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180
+    }
+  },
+  "required": [
+    "selection",
+    "reasoning",
+    "diagnosis",
+    "strategy",
+    "confidence",
+    "clarification"
+  ]
+}
