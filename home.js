@@ -45,6 +45,9 @@ function teacherStep(step){
  document.querySelector('[data-teacher-step="'+step+'"] h2').focus()
 }
 for(const h of document.querySelectorAll('[data-teacher-step] h2'))h.tabIndex=-1
+// HTTPS origin of the production MIRROR API. Keep credentials on the server.
+const teacherApiOrigin='https://teens-subsequent-acquired-permission.trycloudflare.com'
+let teacherPass=''
 let teacherReady=false
 $('teacher-mode').onclick=()=>{
  teacherReady=!teacherReady
@@ -60,11 +63,19 @@ $('teacher-create').onclick=async()=>{
  if(!topic){$('teacher-error').textContent='Введите или продиктуйте тему задания.';$('teacher-topic').focus();return}
  const status=$('teacher-error')
  const button=$('teacher-create')
- if(!['localhost','127.0.0.1'].includes(location.hostname)){status.textContent='Генерация пока доступна через локальный сервер MIRROR. Здесь можно выбрать готовый урок.';return}
+ const local=['localhost','127.0.0.1'].includes(location.hostname)
+ if(!local&&!teacherApiOrigin){status.textContent='Публичный сервер генерации ещё не подключён. Можно выбрать готовый урок.';return}
+ const headers={'Content-Type':'application/json'}
+ if(!local){
+ if(!teacherPass)teacherPass=(window.prompt('Введите временный код доступа учителя')||'').trim()
+ if(!teacherPass){status.textContent='Для генерации нужен код доступа учителя.';return}
+ headers['X-Mirror-Session']=teacherPass
+ }
  button.disabled=true;status.textContent='Готовим черновик задания…'
  try{
- const response=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'generation',prompt:'Верни JSON с полями title, question, answer и explanation (строки). Создай одно проверяемое школьное задание. Тема: '+topic}),signal:AbortSignal.timeout(49000)})
+ const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'generation',prompt:'Верни JSON с полями title, question, answer и explanation (строки). Создай одно проверяемое школьное задание. Тема: '+topic}),signal:AbortSignal.timeout(49000)})
  const result=await response.json()
+ if(response.status===401){teacherPass='';throw Error('Код доступа истёк или неверен. Нажмите «Создать» и введите новый код.') }
  if(!response.ok)throw Error('GigaChat не вернул черновик.')
  const draft=JSON.parse(result.content)
  if(!['title','question','answer','explanation'].every(k=>typeof draft[k]==='string'&&draft[k].trim()))throw Error('Ответ модели не прошёл проверку формата.')
