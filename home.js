@@ -49,6 +49,7 @@ for(const h of document.querySelectorAll('[data-teacher-step] h2'))h.tabIndex=-1
 const teacherApiOrigin='https://teens-subsequent-acquired-permission.trycloudflare.com'
 let teacherPass=''
 let teacherReady=false
+let pendingTeacherLink=null
 $('teacher-mode').onclick=()=>{
  teacherReady=!teacherReady
  $('teacher-ai-fields').hidden=teacherReady
@@ -58,6 +59,7 @@ $('teacher-mode').onclick=()=>{
  $('teacher-error').textContent=''
 }
 $('teacher-create').onclick=async()=>{
+ pendingTeacherLink=null
  const topic=$('teacher-topic').value.trim().toLowerCase()
  if(!teacherReady){
  if(!topic){$('teacher-error').textContent='Введите или продиктуйте тему задания.';$('teacher-topic').focus();return}
@@ -86,6 +88,7 @@ $('teacher-create').onclick=async()=>{
 
  const link=new URL('https://lika357.github.io/school/index.html')
  link.hash='practice-link='+encodeURIComponent(JSON.stringify(draft))
+ pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false
  $('preview').href=new URL(link.hash,new URL('index.html',location.href)).href
@@ -98,13 +101,18 @@ $('teacher-create').onclick=async()=>{
  }
  update()
  if($('preview').hidden){$('teacher-error').textContent='Проверьте дроби. Знаменатели должны быть от 2 до 12.';return}
+ pendingTeacherLink=$('url').value
  $('teacher-error').textContent=''
  $('teacher-meta').textContent=DATA.episodes[current].subject+' · '+DATA.episodes[current].grade+' класс'
  $('url').hidden=false
  $('teacher-confirm').hidden=false
  teacherStep('preview')
 }
-$('teacher-confirm').onclick=()=>teacherStep('done')
+$('teacher-confirm').onclick=()=>{
+ if(!pendingTeacherLink)return
+ $('url').value=pendingTeacherLink
+ teacherStep('done')
+}
 $('teacher-edit').onclick=$('teacher-new').onclick=()=>teacherStep('input')
 $('teacher-send').onclick=async()=>{if(!navigator.share)return $('share').click();try{await navigator.share({title:$('title').textContent,url:$('url').value})}catch(e){if(e.name!=='AbortError')$('share').click()}}
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
