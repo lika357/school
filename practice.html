@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIRROR · Самопроверка</title>
+<link rel="stylesheet" href="design.css"><link rel="stylesheet" href="home.css">
+</head><body><main class="shell"><section class="sheet teacher-panel">
+<a href="./">← MIRROR</a>
+<h1 id="title"></h1><p id="question"></p>
+<form id="practice" hidden>
+<label for="answer">Твой ответ</label><input id="answer" required maxlength="1200" autocomplete="off">
+<button class="btn primary">Показать разбор</button>
+<p id="result" role="status"></p><p>Ответ не сохраняется и не отправляется.</p>
+</form>
+</section></main>
+<script>
+const mode=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
+document.documentElement.dataset.theme=mode
+try{document.documentElement.dataset.theme=localStorage.getItem('mirror-theme')||mode}catch{}
+const get=id=>document.getElementById(id)
+try{
+ const task=JSON.parse(new URLSearchParams(location.search).get('task'))
+ const fields=['title','question','answer','explanation']
+ if(!task||!fields.every(k=>typeof task[k]==='string'&&task[k].trim()&&task[k].length<3500))throw Error()
+ get('title').textContent=task.title
+ get('question').textContent=task.question
+ get('practice').hidden=false
+ get('practice').onsubmit=e=>{
+  e.preventDefault()
+  get('result').textContent='Ответ для самопроверки. '+task.answer+' '+task.explanation
+ }
+}catch{
+ get('title').textContent='Ссылка на задание неполная'
+ get('question').textContent='Попроси учителя скопировать ссылку заново.'
+}
+</script></body></html>

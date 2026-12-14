@@ -86,12 +86,12 @@ $('teacher-create').onclick=async()=>{
  $('prompt').textContent=draft.question
  $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation
 
- const link=new URL('https://lika357.github.io/school/index.html')
- link.hash='practice-link='+encodeURIComponent(JSON.stringify(draft))
+ const link=new URL('https://lika357.github.io/school/practice.html')
+ link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation'].map(k=>[k,draft[k]]))))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false
- $('preview').href=new URL(link.hash,new URL('index.html',location.href)).href
+ $('preview').href=new URL('practice.html'+link.search,location.href).href
  $('preview').hidden=false
  $('teacher-confirm').hidden=false
  teacherStep('preview')
