@@ -2,9 +2,20 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MIRROR · Самопроверка</title>
 <link rel="stylesheet" href="design.css"><link rel="stylesheet" href="home.css">
-</head><body><main class="shell"><section class="sheet teacher-panel">
+<style>
+.film-card{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:18px;margin:18px 0}
+.film-card img{height:135px;width:auto;display:block;margin:auto}
+.film-card .btn{width:auto}
+.film-card[hidden]{display:none}
+</style></head><body><main class="shell"><section class="sheet teacher-panel">
 <a href="./">← MIRROR</a>
 <h1 id="title"></h1><p id="question"></p>
+<section id="story" class="film-card" aria-label="Мультфильм к заданию" hidden>
+<img id="actor" src="pik.svg" alt="">
+<p id="line" aria-live="polite"></p>
+<button type="button" class="btn primary" id="story-play">Смотреть мультфильм</button>
+<button type="button" class="btn secondary" id="story-next" hidden>Следующая сцена</button>
+</section>
 <form id="practice" hidden>
 <label for="answer">Твой ответ</label><input id="answer" required maxlength="1200" autocomplete="off">
 <button class="btn primary">Показать разбор</button>
@@ -22,7 +33,42 @@ try{
  if(!task||!fields.every(k=>typeof task[k]==='string'&&task[k].trim()&&task[k].length<3500))throw Error()
  get('title').textContent=task.title
  get('question').textContent=task.question
- get('practice').hidden=false
+ const names={pik:'Пик',lea:'Лея',mir:'Мир'}
+ const scenes=Array.isArray(task.scenes)?task.scenes.filter(s=>Object.hasOwn(names,s?.speaker)&&typeof s.line==='string'&&s.line.trim()&&s.line.length<=160).slice(0,3):[]
+ if(scenes.length){
+  const story=get('story'), actor=get('actor'), line=get('line'), play=get('story-play'), next=get('story-next')
+  let index=0, timer
+  let activeVoice
+  function stop(){
+   clearTimeout(timer)
+   if(activeVoice)activeVoice.onend=null
+   if('speechSynthesis' in window)speechSynthesis.cancel()
+  }
+  function show(){
+   stop()
+   if(index===scenes.length){
+    play.hidden=false;play.textContent='С начала';next.hidden=true
+    get('practice').hidden=false
+    return
+   }
+   const scene=scenes[index]
+   actor.src=scene.speaker+'.svg';actor.alt=names[scene.speaker]
+   line.textContent=names[scene.speaker]+': '+scene.line
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)actor.animate([{opacity:.3,transform:'translateX(-22px)'},{opacity:1,transform:'translateX(0)'}],{duration:280})
+   timer=setTimeout(()=>{index++;show()},Math.max(3000,scene.line.length*95))
+   if('SpeechSynthesisUtterance' in window&&'speechSynthesis' in window){
+    const voice=new SpeechSynthesisUtterance(scene.line)
+    voice.lang='ru-RU'
+    activeVoice=voice
+    voice.onend=()=>{index++;show()}
+    speechSynthesis.speak(voice)
+   }
+  }
+  story.hidden=false
+  play.onclick=()=>{index=0;play.hidden=true;next.hidden=false;show()}
+  next.onclick=()=>{index++;show()}
+  window.addEventListener('pagehide',stop)
+ }else get('practice').hidden=false
  get('practice').onsubmit=e=>{
   e.preventDefault()
   get('result').textContent='Ответ для самопроверки. '+task.answer+' '+task.explanation

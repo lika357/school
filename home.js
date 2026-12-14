@@ -75,7 +75,7 @@ $('teacher-create').onclick=async()=>{
  }
  button.disabled=true;status.textContent='Готовим черновик задания…'
  try{
- const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'generation',prompt:'Верни JSON с полями title, question, answer и explanation (строки). Создай одно проверяемое школьное задание. Тема: '+topic}),signal:AbortSignal.timeout(49000)})
+ const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'generation',prompt:'Верни только JSON. Поля title, question, answer, explanation — короткие строки на русском. Поле scenes — ровно 3 объекта {speaker, line}, где speaker — pik, lea или mir, line — реплика до 160 символов. Сделай завязку, наблюдение и вопрос. Не раскрывай ответ в сценах. Создай одно проверяемое школьное задание. Тема: '+topic}),signal:AbortSignal.timeout(49000)})
  const result=await response.json()
  if(response.status===401){teacherPass='';throw Error('Код доступа истёк или неверен. Нажмите «Создать» и введите новый код.') }
  if(!response.ok)throw Error('GigaChat не вернул черновик.')
@@ -86,8 +86,17 @@ $('teacher-create').onclick=async()=>{
  $('prompt').textContent=draft.question
  $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation
 
+ const scenes=draft.scenes
+ if(!Array.isArray(scenes)||scenes.length!==3||!scenes.every(x=>['pik','lea','mir'].includes(x?.speaker)&&typeof x.line==='string'&&x.line.trim()&&x.line.length<=160))throw Error('GigaChat не вернул три сцены. Попробуйте создать черновик ещё раз.')
+ const sceneList=document.createElement('ol')
+ for(const scene of scenes){
+ const item=document.createElement('li')
+ item.textContent=({pik:'Пик',lea:'Лея',mir:'Мир'})[scene.speaker]+': '+scene.line
+ sceneList.append(item)
+ }
+ $('summary').append(sceneList)
  const link=new URL('https://lika357.github.io/school/practice.html')
- link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation'].map(k=>[k,draft[k]]))))
+ link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes'].map(k=>[k,draft[k]]))))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false
