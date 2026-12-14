@@ -75,7 +75,13 @@ $('teacher-create').onclick=async()=>{
  }
  button.disabled=true;status.textContent='Готовим черновик задания…'
  try{
- const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'generation',prompt:'Верни только JSON. Поля title, question, answer, explanation — короткие строки на русском. Поле scenes — ровно 6 объектов {speaker, line}, где speaker — pik, lea или mir, line — реплика до 160 символов. Первые 2 реплики: завязка и наблюдение до вопроса. Следующие 2: обсуди принцип после ответа ученика, не просто повторяй вопрос. Последние 2: вывод и применение знания. Пусть в диалоге участвуют все три героя. Создай одно проверяемое школьное задание. Тема: '+topic}),signal:AbortSignal.timeout(49000)})
+ const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'generation',prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
+Верни только JSON. title, question, answer, explanation — короткие строки на русском. scenes — ровно 6 объектов {speaker, line}; speaker: pik, lea или mir; line: до 160 символов. В диалоге участвуют все трое.
+1–2: начни с действия и проблемы. Пик уверенно предлагает ошибочную, но правдоподобную версию. Лея или Мир замечает конкретную улику и обращается к зрителю. В question попроси предсказать результат или объяснить улику. Не раскрывай ответ.
+3–4: после ответа ученика Лея и Мир сравнивают два условия, показывают наблюдаемое изменение или расчёт. Из их действий понятно, почему версия Пика не сработала.
+5–6: Пик признаёт ошибку с короткой уместной шуткой. Другой герой применяет вывод к новой ситуации. У каждой реплики есть действие, наблюдение или поворот. Избегай приветствий, повторов и длинных определений.
+prop — один уместный реквизит из lamp, beaker, ruler, magnet, book, map, cube, pizza, cart, magnifier. Если ничего не подходит, верни пустую строку. Не выдумывай факты или результаты опытов.
+Тема: `+topic}),signal:AbortSignal.timeout(49000)})
  const result=await response.json()
  if(response.status===401){teacherPass='';throw Error('Код доступа истёк или неверен. Нажмите «Создать» и введите новый код.') }
  if(!response.ok)throw Error('GigaChat не вернул черновик.')
@@ -96,7 +102,7 @@ $('teacher-create').onclick=async()=>{
  }
  $('summary').append(sceneList)
  const link=new URL('https://lika357.github.io/school/learn.html')
- link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes'].map(k=>[k,draft[k]]))))
+ link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop'].map(k=>[k,draft[k]]))))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false

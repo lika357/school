@@ -42,11 +42,17 @@ function openGeneratedLesson(){
   }
   const id='generated_scene_'+number
   const scene={version:DATA.episodes[1].beats[0].scene.version,id,title,durationMs:time,
-   background:['classroom','lab','workshop'][number],objects:[],captions,
+   background:['classroom','lab','workshop'][number],captions,
+   objects:['lamp','beaker','ruler','magnet','book','map','cube','pizza','cart','magnifier'].includes(draft.prop)?[{
+    id:'clue',asset:draft.prop,layer:'front',track:[
+     {at:0,transition:0,x:480,y:370,scale:.4,rotation:0,opacity:.2},
+     {at:captions[1].start,transition:250,x:565,y:352,scale:.55,rotation:0,opacity:1}
+    ]
+   }]:[],
    camera:[{at:0,transition:0,preset:'wide'},...captions.map(c=>({at:c.start,transition:320,preset:cameras[c.speaker]}))],
    actors:Object.entries(positions).map(([character,x])=>{
     const makeKey=(at,offset,emotion,pose)=>({at,transition:at?320:0,x:x+offset,y:440,scale:character==='pik'?.79:.73,facing:x>=700?-1:1,emotion,pose,mouth:'auto',look:[0,0]})
-    return {id:character,character,track:[makeKey(0,character==='lea'?38:-38,'neutral','idle'),...captions.map(c=>makeKey(c.start,0,c.speaker===character?'joy':'focus','idle'))]}
+    return {id:character,character,track:[makeKey(0,character==='lea'?38:-38,'neutral','idle'),...captions.map(c=>makeKey(c.start,0,c.speaker===character?(number===2?'joy':'confident'):'focus',c.speaker===character?(character==='pik'?(number===2?'celebrate':'jump'):(number===0?'shock':'explain')):(character==='pik'?'crouch':'think')))]}
    })}
   MirrorVisual.validateScene(scene,DATA.catalog)
   return {type:'scene',id,scene,notes:''}
