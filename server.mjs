@@ -30,7 +30,7 @@ async function getToken(){
  if(!refresh)refresh=(async()=>{
  const r=await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth',{method:'POST',
  headers:{Authorization:'Basic '+env.GIGACHAT_CREDENTIALS,RqUID:randomUUID(),Accept:'application/json'},
- body:new URLSearchParams({scope:env.GIGACHAT_SCOPE||'GIGACHAT_API_PERS'}),signal:AbortSignal.timeout(7000)})
+ body:new URLSearchParams({scope:env.GIGACHAT_SCOPE||'GIGACHAT_API_PERS'}),signal:AbortSignal.timeout(25000)})
  if(!r.ok)fail(502)
  token=await r.json();if(!token.access_token)fail(502);return token.access_token
  })().finally(()=>refresh=null)
@@ -41,7 +41,7 @@ async function answer(kind,prompt){
  const cleaned=prompt.replace(/[\w.+-]+@[\w.-]+\.\w+|\+?\d[\d ()-]{9,}\d/g,'[скрыто]')
  for(let i=0;i<2;i++){
  const r=await fetch('https://api.giga.chat/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+await getToken(),'Content-Type':'application/json'},
- body:JSON.stringify({model:env.GIGACHAT_MODEL||'GigaChat',messages:[{role:'system',content:system},{role:'user',content:cleaned}],temperature:kind==='variant'?.65:.15,max_tokens:schema?900:5000}),signal:AbortSignal.timeout(20000)})
+ body:JSON.stringify({model:(!env.GIGACHAT_MODEL||env.GIGACHAT_MODEL==='GigaChat')?'GigaChat-2':env.GIGACHAT_MODEL,messages:[{role:'system',content:system},{role:'user',content:cleaned}],temperature:kind==='variant'?.65:.15,max_tokens:schema?900:5000}),signal:AbortSignal.timeout(20000)})
  if(r.status===401&&!i){token=null;continue}
  if(!r.ok)fail(r.status===429?429:502)
  const raw=(await r.json()).choices[0].message.content

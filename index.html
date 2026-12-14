@@ -12,7 +12,31 @@
 <div class="hero"><div class="hero-copy"><div class="eyebrow"><span class="dot"></span>Лаборатория ошибок</div><h1 id="home-title">Преврати ошибку<br><span>в открытие</span></h1><p>Реши задачу. Если что-то пошло не так, Пик, Мир и Лея покажут, где запуталась мысль. Проверь их версию на опыте.</p><div class="roles"><a href="learn.html?lesson=1" class="btn primary"><svg class="icon"><use href="#student-icon"/></svg>Начать урок<svg class="icon small"><use href="#arrow"/></svg></a><a href="#teacher" class="btn secondary"><svg class="icon"><use href="#teacher-icon"/></svg>Я учитель<svg class="icon small"><use href="#arrow"/></svg></a></div></div><div class="hero-art"><div class="cast"><img src="mir.svg" alt="Мир"><img src="lea.svg" alt="Лея"><img src="pik.svg" alt="Пик"><b>А если я ошибаюсь?</b></div></div></div>
 <div class="section-head"><h2>Выбери задачу</h2><a href="#student">Мои ошибки →</a></div><div class="lesson-grid"></div></section>
 <section class="view" id="student"><h2>Мои ошибки</h2><div id="cards"></div><div class="section-head"><h2>Проверить себя</h2></div><div class="lesson-grid"></div></section>
-<section class="view" id="teacher"><h2>Задание для класса</h2><div class="section-head"><p>Выбери тему, проверь задание и отправь одну ссылку всему классу. У каждого ученика будет свой разбор.</p></div><div class="lesson-grid"></div>
-<div class="sheet"><h3 id="title"></h3><div id="pair"><label>Первая дробь <input value="3/8" maxlength="5"></label><label>Вторая дробь <input value="2/4" maxlength="5"></label></div><p id="prompt"></p><p id="summary"></p><div class="roles"><a class="btn secondary" id="preview" target="_blank" rel="noopener">Предпросмотр</a><button class="btn primary" id="share">Скопировать ссылку</button></div><p id="status" role="status"></p><input hidden id="url" readonly aria-label="Ссылка на урок"></div>
-<div class="roles"><a class="btn secondary" href="learn.html?studio=1&lesson=1">MIRROR Studio →</a><a href="legacy.html">Архив прежней версии ↗</a></div></section></main>
+<section class="view teacher-flow" id="teacher">
+<div class="sheet teacher-panel">
+<a href="#home">← Кабинет учителя</a>
+<div data-teacher-step="input">
+<p class="teacher-kicker">Студия заданий</p><h2>Создайте задание</h2>
+<p>Продиктуйте или введите тему. GigaChat подготовит черновик задания.</p><div id="teacher-ai-fields">
+<button id="teacher-mic" class="teacher-mic" type="button" aria-label="Продиктовать тему"><svg class="icon"><use href="#mic"/></svg></button>
+<p id="mic-state" role="status">Нажмите и говорите</p>
+<label for="teacher-topic">Тема задания</label><input id="teacher-topic" placeholder="Например, второй закон Ньютона">
+</div><div id="teacher-ready-fields" hidden><label for="teacher-episode">Готовый урок</label><select id="teacher-episode"></select>
+<div id="pair"><label>Первая дробь <input value="3/8" maxlength="5"></label><label>Вторая дробь <input value="2/4" maxlength="5"></label></div>
+</div><p id="teacher-error" role="status"></p><button class="btn primary" id="teacher-create">✦ Создать</button><button class="btn secondary" id="teacher-mode" type="button">Выбрать готовый урок</button>
+</div>
+<div data-teacher-step="preview" hidden>
+<h2>Превью задания</h2><p>Проверьте, всё ли подходит.</p>
+<div class="teacher-preview"><p id="teacher-meta"></p><h3 id="title"></h3><p id="prompt"></p><p id="summary"></p><p>✓ Диагностика<br>✓ Интерактивный разбор<br>✓ Самостоятельная практика</p></div>
+<a class="btn secondary" id="preview" target="_blank" rel="noopener">Открыть как ученик</a><button class="btn primary" id="teacher-confirm">✓ Подтвердить</button><button class="btn secondary" id="teacher-edit">Изменить тему</button>
+</div>
+<div data-teacher-step="done" hidden>
+<div class="teacher-success" aria-hidden="true">✓</div><h2>Задание создано!</h2><p>Ссылка для учеников готова.</p>
+<input id="url" readonly aria-label="Ссылка на урок"><button class="btn primary" id="share">Скопировать ссылку</button><button class="btn secondary" id="teacher-send">Поделиться</button><p id="status" role="status"></p><button class="btn secondary" id="teacher-new">Создать ещё</button>
+</div></div></section><section class="view" id="practice-link"><div class="sheet teacher-panel">
+<h2 id="practice-title"></h2><p id="practice-question"></p>
+<label for="practice-answer">Ваш ответ</label><input id="practice-answer" maxlength="1200">
+<button class="btn primary" id="practice-check">Показать разбор</button>
+<p id="practice-result" role="status"></p><p>Ответ остаётся на экране до закрытия страницы.</p>
+</div></section></main>
 <script src="data.js"></script><script src="home.js"></script></body></html>

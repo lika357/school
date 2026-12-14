@@ -36,6 +36,78 @@ function update(){
 }
 fields.forEach(x=>x.oninput=update);update()
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText($('url').value);$('status').textContent='Ссылка скопирована'}catch{$('url').hidden=false;$('url').select();$('status').textContent='Скопируй выделенную ссылку'}}
+const episodeSelect=$('teacher-episode')
+DATA.episodes.forEach((e,i)=>episodeSelect.add(new Option(e.title,String(i))))
+episodeSelect.value='1'
+episodeSelect.onchange=()=>{current=Number(episodeSelect.value);update()}
+function teacherStep(step){
+ for(const panel of document.querySelectorAll('[data-teacher-step]'))panel.hidden=panel.dataset.teacherStep!==step
+ document.querySelector('[data-teacher-step="'+step+'"] h2').focus()
+}
+for(const h of document.querySelectorAll('[data-teacher-step] h2'))h.tabIndex=-1
+let teacherReady=false
+$('teacher-mode').onclick=()=>{
+ teacherReady=!teacherReady
+ $('teacher-ai-fields').hidden=teacherReady
+ $('teacher-ready-fields').hidden=!teacherReady
+ $('teacher-mode').textContent=teacherReady?'Создать по своей теме':'Выбрать готовый урок'
+ $('teacher-create').textContent=teacherReady?'Открыть превью':'✦ Создать'
+ $('teacher-error').textContent=''
+}
+$('teacher-create').onclick=async()=>{
+ const topic=$('teacher-topic').value.trim().toLowerCase()
+ if(!teacherReady){
+ if(!topic){$('teacher-error').textContent='Введите или продиктуйте тему задания.';$('teacher-topic').focus();return}
+ const status=$('teacher-error')
+ const button=$('teacher-create')
+ if(!['localhost','127.0.0.1'].includes(location.hostname)){status.textContent='Генерация пока доступна через локальный сервер MIRROR. Здесь можно выбрать готовый урок.';return}
+ button.disabled=true;status.textContent='Готовим черновик задания…'
+ try{
+ const response=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'generation',prompt:'Верни JSON с полями title, question, answer и explanation (строки). Создай одно проверяемое школьное задание. Тема: '+topic}),signal:AbortSignal.timeout(49000)})
+ const result=await response.json()
+ if(!response.ok)throw Error('GigaChat не вернул черновик.')
+ const draft=JSON.parse(result.content)
+ if(!['title','question','answer','explanation'].every(k=>typeof draft[k]==='string'&&draft[k].trim()))throw Error('Ответ модели не прошёл проверку формата.')
+ $('teacher-meta').textContent='Черновик GigaChat'
+ $('title').textContent=draft.title
+ $('prompt').textContent=draft.question
+ $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation
+
+ const link=new URL('https://lika357.github.io/school/index.html')
+ link.hash='practice-link='+encodeURIComponent(JSON.stringify(draft))
+ $('url').value=link.href
+ $('url').hidden=false
+ $('preview').href=new URL(link.hash,new URL('index.html',location.href)).href
+ $('preview').hidden=false
+ $('teacher-confirm').hidden=false
+ teacherStep('preview')
+ }catch(e){status.textContent=e.name==='TimeoutError'?'GigaChat не ответил вовремя.':e.message}
+ finally{button.disabled=false}
+ return
+ }
+ update()
+ if($('preview').hidden){$('teacher-error').textContent='Проверьте дроби. Знаменатели должны быть от 2 до 12.';return}
+ $('teacher-error').textContent=''
+ $('teacher-meta').textContent=DATA.episodes[current].subject+' · '+DATA.episodes[current].grade+' класс'
+ $('url').hidden=false
+ $('teacher-confirm').hidden=false
+ teacherStep('preview')
+}
+$('teacher-confirm').onclick=()=>teacherStep('done')
+$('teacher-edit').onclick=$('teacher-new').onclick=()=>teacherStep('input')
+$('teacher-send').onclick=async()=>{if(!navigator.share)return $('share').click();try{await navigator.share({title:$('title').textContent,url:$('url').value})}catch(e){if(e.name!=='AbortError')$('share').click()}}
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+let recognition
+$('teacher-mic').onclick=()=>{
+ if(!Speech){$('mic-state').textContent='Диктовка недоступна. Введите тему ниже.';return}
+ if(recognition){recognition.stop();return}
+ recognition=new Speech();recognition.lang='ru-RU'
+ recognition.onstart=()=>{$('mic-state').textContent='Слушаю… Нажмите ещё раз, чтобы закончить.';$('teacher-mic').setAttribute('aria-pressed','true')}
+ recognition.onresult=e=>{$('teacher-topic').value=e.results[0][0].transcript;$('mic-state').textContent='Тема записана. Проверьте текст.'}
+ recognition.onerror=()=>{$('mic-state').textContent='Диктовка не сработала. Введите тему вручную.'}
+ recognition.onend=()=>{recognition=null;$('teacher-mic').setAttribute('aria-pressed','false')}
+ try{recognition.start()}catch{recognition=null;$('mic-state').textContent='Введите тему вручную.'}
+}
 function historyView(){
  let list=[]
  try{list=JSON.parse(localStorage.getItem('mirror_learning_history_33')||'[]').filter(x=>x?.mechanic).reverse()}catch{}
@@ -67,3 +139,28 @@ function route(){
  scrollTo(0,0)
 }
 onhashchange=route;onpageshow=route;route()
+
+function displaySharedPractice(){
+ const prefix='#practice-link='
+ if(!location.hash.startsWith(prefix))return
+ document.querySelectorAll('.view').forEach(section=>section.classList.toggle('active',section.id==='practice-link'))
+ $('practice-answer').value=''
+ $('practice-result').textContent=''
+ try{
+ const task=JSON.parse(decodeURIComponent(location.hash.slice(prefix.length)))
+ if(!['title','question','answer','explanation'].every(k=>typeof task[k]==='string'&&task[k].trim()&&task[k].length<3500))throw Error()
+ $('practice-title').textContent=task.title
+ $('practice-question').textContent=task.question
+ $('practice-check').disabled=false
+ $('practice-check').onclick=()=>{
+ if(!$('practice-answer').value.trim()){$('practice-result').textContent='Сначала напишите свой ответ.';return}
+ $('practice-result').textContent='Ответ для самопроверки: '+task.answer+' '+task.explanation
+ }
+ }catch{
+ $('practice-title').textContent='Ссылка на задание повреждена'
+ $('practice-question').textContent=''
+ $('practice-check').disabled=true
+ }
+}
+window.addEventListener('hashchange',displaySharedPractice)
+displaySharedPractice()

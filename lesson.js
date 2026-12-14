@@ -53,3 +53,9 @@ $('seek').oninput=()=>{
  interruptFilm();player.seek(Math.min(player.scene.durationMs-1,player.scene.durationMs*fraction))
 }
 $('seek').onchange=()=>{if(resumeSeek)player.play();resumeSeek=false}
+$('switchTheme').onclick=()=>{
+ const root=document.documentElement
+ const mode=root.dataset.theme==='dark'?'light':'dark'
+ root.dataset.theme=mode
+ try{localStorage.setItem('mirror-theme',mode)}catch{}
+}

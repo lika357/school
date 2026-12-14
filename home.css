@@ -18,3 +18,21 @@ main{padding-bottom:54px}.sheet summary{cursor:pointer}.roles{flex-wrap:wrap}
 [data-theme=dark] .sheet input{color:#f2fff8;background:#102019}
 [data-theme=dark] .sheet a:not(.btn),[data-theme=dark] .section-head a{color:#96efbe}
 [data-theme=dark] .lesson-card[aria-pressed=true]{box-shadow:inset 0 0 0 3px #8df0b6}
+.teacher-panel{max-width:440px;margin:24px auto;text-align:center;padding:clamp(18px,5vw,36px);color:var(--ink);background:var(--white)}
+.teacher-panel [hidden]{display:none!important}
+.teacher-panel>a:first-child{display:block;text-align:left;margin-bottom:25px}
+.teacher-panel h2{margin:18px 0 8px;outline:none}
+.teacher-panel p{color:var(--muted);line-height:1.55}
+.teacher-panel .teacher-kicker,.teacher-panel #teacher-meta{color:var(--green);font-weight:750}
+.teacher-panel label{display:block;text-align:left;font-weight:650;margin:13px 0 5px}
+.teacher-panel :is(input,select){width:100%;min-width:0;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+.teacher-panel .btn{width:100%;justify-content:center;margin-top:10px}
+.teacher-mic,.teacher-success{display:grid;place-items:center;margin:25px auto 16px;width:94px;height:94px;border:0;border-radius:50%;background:#08602c;color:#fff;box-shadow:0 0 0 10px #28a65e25;font-size:48px}
+.teacher-mic .icon{width:42px;height:42px}
+.teacher-mic[aria-pressed=true]{box-shadow:0 0 0 13px #28a65e55}
+.teacher-preview{text-align:left;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--bg)}
+[data-theme=dark] .teacher-panel{background:#172b24;color:#edf9f2}
+[data-theme=dark] .teacher-panel :is(input,select,.teacher-preview){background:#0e2119;color:#edf9f2;border-color:#416557}
+[data-theme=dark] .teacher-panel input::placeholder{color:#a7c3b6;opacity:1}
+[data-theme=dark] .teacher-panel :is(.teacher-mic,.teacher-success){background:#80e7ae;color:#10291c}
+[data-theme=dark] .hero-art:before{background:radial-gradient(ellipse at 75% 15%,#386a50,transparent 58%),linear-gradient(140deg,#1d372d,#235456)}
