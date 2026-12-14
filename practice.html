@@ -55,11 +55,12 @@ try{
    actor.src=scene.speaker+'.svg';actor.alt=names[scene.speaker]
    line.textContent=names[scene.speaker]+': '+scene.line
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)actor.animate([{opacity:.3,transform:'translateX(-22px)'},{opacity:1,transform:'translateX(0)'}],{duration:280})
-   timer=setTimeout(()=>{index++;show()},Math.max(3000,scene.line.length*95))
+   timer=setTimeout(()=>{index++;show()},Math.max(1250,scene.line.length*65))
    if('SpeechSynthesisUtterance' in window&&'speechSynthesis' in window){
     const voice=new SpeechSynthesisUtterance(scene.line)
     voice.lang='ru-RU'
     activeVoice=voice
+    voice.onstart=()=>{clearTimeout(timer);timer=setTimeout(()=>{index++;show()},Math.max(5000,scene.line.length*150))}
     voice.onend=()=>{index++;show()}
     speechSynthesis.speak(voice)
    }
