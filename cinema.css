@@ -85,3 +85,33 @@ body #task>.fields:has(>h3) p{margin:0}
 [data-theme=dark] body #task details,[data-theme=dark] body #task .example{background:var(--soft);color:var(--ink)}
 [data-theme=dark] body .editor :is(select,input,textarea){background:var(--bg);color:var(--ink)}
 @media(max-width:720px){body:not(.developer) section.interaction #stage:not([hidden]){max-height:27vh;margin:auto;width:auto;max-width:100%}body .settings{justify-content:center;gap:6px}body #task .fields>.cardgrid svg{max-height:114px}body:not(.developer) main:has(#stage[hidden]){margin:0 auto}body:not(.developer):not(.film) .layout>section.panel{padding:14px}}
+
+/* Debate as a conversation */
+body #task .pik-chat{gap:12px;min-width:0}
+body #task .pik-thread{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin:0 0 12px}
+body #task .pik-chat>.pik-thread{margin-bottom:0}
+body #task .pik-message{display:flex;align-items:flex-start;gap:8px;min-width:0}
+body #task .pik-message img{width:37px;height:40px;padding:3px;border-radius:11px;background:#d9f3e5;border:1px solid #a6d9bf;flex:none}
+body #task .pik-bubble{max-width:min(91%,560px);min-width:0;padding:10px 13px;border:1px solid #bcdfcc;border-radius:4px 16px 16px 16px;background:#e8f8ef;color:#143a2f;overflow-wrap:anywhere}
+body #task .pik-bubble strong{display:block;color:#126743;font-size:.81rem;margin-bottom:3px}
+body #task .pik-bubble p,body #task .pik-hint p{margin:0;line-height:1.43}
+body #task .from-student{justify-content:flex-end}
+body #task .from-student .pik-bubble{border-radius:16px 4px 16px 16px;background:#d4efe0;border-color:#a9d8bd}
+body #task .pik-help{margin-inline:45px 0}
+body #task .pik-help button{width:auto;min-height:38px;padding:7px 12px}
+body #task .pik-hint{margin-top:8px;padding:10px 12px;border-left:3px solid #62af89;background:#e5f5ec;border-radius:0 11px 11px 0;color:#174530}
+body #task .pik-composer{display:grid;gap:9px;padding:11px;border:1px solid var(--line);border-radius:17px}
+body #task .pik-composer textarea{margin:0;min-height:64px;resize:vertical}
+body #task .pik-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+body #task .pik-actions button{width:auto;min-height:40px;margin:0;padding:8px 11px}
+body #task .pik-actions .primary{margin-inline-start:auto}
+body #task .pik-actions small:not(:empty){flex-basis:100%}
+body #task .pik-chat .muted{margin:0}
+body #task .pik-composer p:empty,body #task .pik-actions small:empty{display:none}
+body #task .pik-choices{border-top:1px solid var(--line);padding-top:10px}
+body #task .pik-choices .opts{margin:6px 0}
+[data-theme=dark] body #task .pik-bubble,[data-theme=dark] body #task .pik-hint{background:#1d4434;color:#ecfff4;border-color:#4a745e}
+[data-theme=dark] body #task .from-student .pik-bubble{background:#245541}
+[data-theme=dark] body #task .pik-bubble strong{color:#a7f5bf}
+[data-theme=dark] body #task .pik-message img{background:#25543d;border-color:#4d765f}
+@media(max-width:480px){body #task .pik-actions .primary{margin-inline-start:0}body #task .pik-actions button{font-size:.88rem}}

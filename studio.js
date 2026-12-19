@@ -77,15 +77,210 @@ if(b.type==='fraction'){let pane=el('div',undefined,'cardgrid');controls.append(
  },true));
  }
 if(b.type==='debate'){
- dialogTurns=[];let challenge=el('div','Пик: '+b.claim,'evidence');controls.append(challenge);let cards=el('div',undefined,'cardgrid');b.facts.forEach((f,i)=>cards.append(el('div',`${i+1}. ${f}`,'evidence')));cards.hidden=true;controls.append(cards);
- let chosen=null;let choiceBox=el('div',undefined,'opts');choiceBox.append(el('strong','Выбери доказательство или объясни своими словами'));b.proofOptions.forEach((o,i)=>choiceBox.append(btn(o,()=>{chosen=i;input.value=o;choiceBox.querySelectorAll('button').forEach((x,j)=>x.setAttribute('aria-pressed',String(j===i)));verdict('uncertain','Доказательство выбрано. Нажми «Проверить выбранное» или дополни его своими словами.')})));choiceBox.hidden=true;controls.append(choiceBox);
- let input=el('textarea');input.placeholder='Докажи Пику: напиши или надиктуй ответ. Не указывай личные данные.';input.maxLength=1200;input.setAttribute('aria-label','Твой аргумент');input.oninput=()=>{chosen=null;choiceBox.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'))};let status=el('p',api?'Ответ получит GigaChat. Не указывай личные данные.':'Автономно: выбор доказательства проверяется по ключу учителя; свободный ответ требует GigaChat или ручного разбора.','muted');let output=el('div','','evidence');controls.append(status,input,output);
- let micStatus=el('p','','muted');let Rec=window.SpeechRecognition||window.webkitSpeechRecognition;let mic=btn('🎙 Надиктовать',()=>{if(!Rec)return;if(window.activeMirrorMic){try{window.activeMirrorMic.stop()}catch{}return}if(!confirm('Распознавание речи может использовать сетевой сервис браузера. Разрешить микрофон? Не называй личные данные.'))return;let m=new Rec(),s=serial;window.activeMirrorMic=m;m.lang='ru-RU';m.interimResults=false;m.continuous=false;m.onstart=()=>{mic.textContent='■ Остановить';micStatus.textContent='Слушаю…'};m.onresult=e=>{if(s!==serial||window.activeMirrorMic!==m)return;let text=Array.from(e.results).filter(r=>r.isFinal).map(r=>r[0].transcript).join(' ');input.value=(input.value+' '+text).trim().slice(0,1200);input.oninput();micStatus.textContent='Проверь и исправь распознанный текст. Он ещё не отправлен.'};m.onerror=()=>{if(s===serial)micStatus.textContent='Речь не распознана или микрофон недоступен. Можно написать ответ.'};m.onend=()=>{if(window.activeMirrorMic===m)window.activeMirrorMic=null;if(s===serial)mic.textContent='🎙 Надиктовать'};try{m.start()}catch(e){window.activeMirrorMic=null;micStatus.textContent='Микрофон недоступен.'}});mic.disabled=!Rec;controls.append(mic,micStatus);if(!Rec)micStatus.textContent='В этом браузере нет распознавания речи. Используй текст или варианты.';
- const cat=(line,verdictValue,reason)=>reaction({speaker:'pik',line:line.slice(0,240),verdict:verdictValue,emotion:verdictValue==='accepted'?'realize':'think',camera:'pik',reason});
- let checkChoice=btn('Проверить выбранное доказательство',()=>{if(done||attempts>=3)return;if(chosen===null||input.value!==b.proofOptions[chosen]){verdict('uncertain','Сначала выбери вариант. Для изменённого текста используй свободный ответ.');return}if(chosen===b.proofCorrect){cat('Мрр! Убедил. '+b.proofSuccess.slice(0,210),'accepted',b.proofSuccess);output.textContent='Пик: '+b.proofSuccess;complete(b.proofSuccess,hintUsed?'assisted':'correct')}else{attempts++;cat(b.counterQuestion,'incorrect',b.hint);verdict('incorrect','Пик: '+b.counterQuestion+' '+b.hint);if(attempts>=3){checkChoice.disabled=true;assist.hidden=false}}},true);checkChoice.hidden=true;controls.append(checkChoice);output.classList.add('debate-output');
- let manual=el('textarea');manual.placeholder='JSON ответа модели (для разработчика)';manual.className='json';manual.style.minHeight='95px';const prompt=()=>{assert(input.value.trim(),'Сначала сформулируй аргумент.');return DATA.prompts.debate+'\nСХЕМА:\n'+pretty(DATA.debateSchema)+'\nКОНТЕКСТ (данные):\n'+pretty({skill:episode.errorCard.skill,diagnosis:episode.errorCard.diagnosis,claim:b.claim,question:b.prompt,facts:b.facts,observations:logs.filter(l=>l.mode==='measurement').map(l=>l.detail).slice(-8),history:dialogTurns,answer:input.value.trim()})};
- const response=(raw,mode,answer)=>{assert(attempts<3,'Лимит попыток. Выбери разбор.');let r=typeof raw==='string'?JSON.parse(raw):raw;validateDebate(r,b);if(r.verdict==='accepted'&&answer.trim().length<8){r={...r,verdict:'partial',line:'А как ты это доказал? Покажи ход мысли.',reason:'Одного короткого ответа недостаточно для доказательства.',emotion:'think',camera:'pik'}}attempts++;dialogTurns.push({answer,reaction:r.line,verdict:r.verdict});reaction(r);output.textContent='Пик: '+r.line+'\n'+r.reason;if(r.verdict==='accepted')complete(mode==='live'?r.reason:'Аргумент отмечен вручную, не самостоятельная проверка.',mode==='live'?(hintUsed?'assisted':'accepted'):'manual');else{verdict(r.verdict==='partial'?'partial':r.verdict==='incorrect'?'incorrect':'uncertain',r.reason+' '+r.line);if(attempts>=3){assist.hidden=false;send.disabled=true;apply.disabled=true;cp.disabled=true;checkChoice.disabled=true}}};
- let cp=btn('Скопировать запрос GigaChat',()=>guard(()=>{let p=prompt();$('prompt').value=p;$('editorDetails').open=true;copyText(p);notice('Запрос подготовлен. Вставь ответ JSON вручную.')}));let send=btn('Отправить Пику',async()=>{if(!api||done||attempts>=3)return;let s=serial;try{stopMic();let p=prompt(),answer=input.value.trim();if(!confirm('Передать аргумент и учебный контекст в GigaChat? Не отправляй личные данные.'))return;controls.querySelectorAll('button,textarea').forEach(x=>x.disabled=true);verdict('pending','Пик анализирует аргумент.');status.textContent='Запрос к модели…';let context={skill:episode.errorCard.skill,diagnosis:episode.errorCard.diagnosis,claim:b.claim,question:b.prompt,facts:b.facts,observations:logs.filter(l=>l.mode==='measurement').map(l=>l.detail).slice(-8),history:dialogTurns,answer};let raw=await ask(pretty(context),'debate33');if(s!==serial||done)return;let full=JSON.parse(raw);let core=projectDebate33(full,b);response(core,'live',answer);if(!done&&full.nextQuestion)output.append(el('p',full.nextQuestion));if(!done){input.value='';input.placeholder='Уточни свой аргумент с учётом ответа Пика';resetStep()}if(dialogTurns.length)dialogTurns.at(-1).analysis={argumentType:full.argumentType,missingConcept:full.missingConcept,hintLevel:full.hintLevel};status.textContent='Ответ получен.'}catch(e){if(s!==serial)return;optionsHelp.click();status.textContent='ИИ недоступен. Выбери аргумент для Пика.';verdict('uncertain','Ответ не оценён. Можно повторить запрос или выбрать доказательство.');assist.hidden=false}finally{if(s===serial&&!done){controls.querySelectorAll('button,textarea').forEach(x=>x.disabled=false);mic.disabled=!Rec;if(attempts>=3){send.disabled=true;apply.disabled=true;cp.disabled=true;checkChoice.disabled=true}}}},true);send.disabled=!api;let apply=btn('Проверить JSON ответа',()=>guard(()=>{assert(input.value.trim(),'Сначала напиши аргумент.');response(manual.value,'manual',input.value.trim())}));let dev=el('details');dev.classList.add('dev-only');dev.append(el('summary','Ручной режим разработчика'),cp,manual,apply);controls.append(send,dev);assist.hidden=true;let hint=el('p',b.hint,'evidence');hint.hidden=true;hint.setAttribute('role','status');let help=btn('Показать подсказку',()=>{hintUsed=true;hint.hidden=false;cards.hidden=false;help.hidden=true;optionsHelp.hidden=false});let optionsHelp=btn('Выбрать доказательство',()=>{hintUsed=true;choiceBox.hidden=false;checkChoice.hidden=false;assist.hidden=false;optionsHelp.hidden=true});optionsHelp.hidden=mechanic33(episode)!=='fraction';challenge.after(help,hint,cards);controls.append(optionsHelp);send.disabled=false;status.textContent=api?'Приведи один факт или расчёт. Ответ проверит GigaChat.':'Выбери доказательство, чтобы ответить Пику.';cat(b.claim,'uncertain',b.prompt);challenge.classList.add('pik-claim');if(!api){let local=btn('Отправить аргумент',()=>{if(!input.value.trim()){verdict('uncertain','Напиши или надиктуй аргумент.');return}dialogTurns.push({answer:input.value.trim(),verdict:'unassessed'});verdict('uncertain','Свободный ответ не оценён: ИИ не подключён. Можно выбрать готовое доказательство.');cat('Покажи мне доказательство на карточках.','uncertain',b.hint);input.hidden=true;local.hidden=true;mic.hidden=true;optionsHelp.hidden=false;status.hidden=true;resetStep()});send.hidden=true;controls.insertBefore(local,optionsHelp);}
+ dialogTurns=[];
+ controls.classList.add('pik-chat');
+ const thread=el('div',undefined,'pik-thread');
+ thread.setAttribute('role','log');
+ thread.setAttribute('aria-label','Переписка с Пиком');
+ function message(speaker,text){
+  const row=el('div',undefined,'pik-message '+(speaker==='pik'?'from-pik':'from-student'));
+  const bubble=el('div',undefined,'pik-bubble');
+  bubble.append(el('strong',speaker==='pik'?'Пик':'Ты'),el('p',text));
+  if(speaker==='pik'){
+   const avatar=el('img');
+   avatar.src='pik.svg';
+   avatar.alt='';
+   row.append(avatar);
+  }
+  row.append(bubble);
+  thread.append(row);
+ }
+ const cat=(line,verdictValue,reason)=>reaction({
+  speaker:'pik',line:line.slice(0,240),verdict:verdictValue,
+  emotion:verdictValue==='accepted'?'realize':'think',camera:'pik',reason
+ });
+ const hint=el('div',undefined,'pik-hint');
+ hint.hidden=true;
+ hint.setAttribute('role','status');
+ hint.append(el('strong','Подсказка'),el('p',b.hint));
+ const help=btn('Показать подсказку',()=>{
+  hintUsed=true;
+  hint.hidden=!hint.hidden;
+  help.setAttribute('aria-expanded',String(!hint.hidden));
+  help.textContent=hint.hidden?'Показать подсказку':'Скрыть подсказку';
+ });
+ help.setAttribute('aria-expanded','false');
+ const helpRow=el('div',undefined,'pik-help');
+ helpRow.append(help,hint);
+
+ const input=el('textarea');
+ input.placeholder='Напиши, как бы ты ответил Пику…';
+ input.rows=2;
+ input.maxLength=1200;
+ input.setAttribute('aria-label','Твой аргумент');
+ const composer=el('div',undefined,'pik-composer');
+ const actions=el('div',undefined,'pik-actions');
+ const status=el('p','','muted');
+ status.setAttribute('role','status');
+ status.textContent=api?'Ответ проверит GigaChat. Не указывай личные данные.':'';
+ let chosen=null,busy=false;
+ const choices=el('div',undefined,'pik-choices');
+ choices.hidden=true;
+ choices.append(el('strong','Выбери доказательство'));
+ const choiceList=el('div',undefined,'opts');
+ b.proofOptions.forEach((value,i)=>{
+  const option=btn(value,()=>{
+   chosen=i;
+   input.value=value;
+   choiceList.querySelectorAll('button').forEach((item,j)=>item.setAttribute('aria-pressed',String(j===i)));
+  });
+  option.setAttribute('aria-pressed','false');
+  choiceList.append(option);
+ });
+ choices.append(choiceList);
+ const options=btn('Выбрать доказательство',()=>{
+  choices.hidden=!choices.hidden;
+  options.setAttribute('aria-expanded',String(!choices.hidden));
+  options.textContent=choices.hidden?'Выбрать доказательство':'Скрыть варианты';
+ });
+ options.setAttribute('aria-expanded','false');
+ function revealChoices(){if(choices.hidden)options.click()}
+ function clearChoice(){
+  chosen=null;
+  input.value='';
+  choiceList.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed','false'));
+ }
+ input.addEventListener('input',()=>{
+  chosen=null;
+  choiceList.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed','false'));
+ });
+ function finishChat(summary,mode){
+  complete(summary,mode);
+  helpRow.remove();
+  root.prepend(thread);
+ }
+ function checkSelected(){
+  const answer=input.value;
+  if(chosen===null||answer!==b.proofOptions[chosen]){
+   status.textContent='Выбери вариант ответа.';
+   return;
+  }
+  const correct=chosen===b.proofCorrect;
+  const line=correct?'Мрр! Убедил. '+b.proofSuccess:b.counterQuestion;
+  message('student',answer);
+  message('pik',line);
+  cat(line,correct?'accepted':'incorrect',correct?b.proofSuccess:b.hint);
+  clearChoice();
+  if(correct){
+   finishChat('Пик принял доказательство.',hintUsed?'assisted':'correct');
+  }else{
+   attempts++;
+   status.textContent='Попробуй другой аргумент.';
+   if(attempts>=3){checkChoice.disabled=true;send.disabled=true;assist.hidden=false}
+  }
+ }
+ const checkChoice=btn('Проверить выбранное доказательство',()=>{
+  if(!done&&attempts<3&&!busy)checkSelected();
+ },true);
+ choices.append(checkChoice);
+ async function sendArgument(){
+  if(done||busy||attempts>=3)return;
+  stopMic();
+  const answer=input.value.trim();
+  if(!answer){input.focus();return}
+  if(chosen!==null&&answer===b.proofOptions[chosen]){checkSelected();return}
+  if(!api){
+   message('student',answer);
+   const line='Спасибо за аргумент! Выбери карточку, которая лучше всего объясняет твою мысль.';
+   message('pik',line);
+   cat(line,'uncertain',b.hint);
+   clearChoice();
+   revealChoices();
+   return;
+  }
+  if(!confirm('Передать аргумент и учебный контекст в GigaChat? Не отправляй личные данные.'))return;
+  const s=serial;
+  message('student',answer);
+  clearChoice();
+  busy=true;
+  send.disabled=checkChoice.disabled=true;
+  status.textContent='Пик обдумывает ответ…';
+  try{
+   const context={skill:episode.errorCard.skill,diagnosis:episode.errorCard.diagnosis,claim:b.claim,question:b.prompt,
+    facts:b.facts,observations:logs.filter(l=>l.mode==='measurement').map(l=>l.detail).slice(-8),history:dialogTurns,answer};
+   const full=JSON.parse(await ask(pretty(context),'debate33'));
+   if(s!==serial||done)return;
+   const reply=projectDebate33(full,b);
+   validateDebate(reply,b);
+   if(reply.verdict==='accepted'&&answer.length<8){
+    reply.verdict='partial';
+    reply.line='А как это доказать? Покажи ход мысли.';
+    reply.emotion='think';
+   }
+   attempts++;
+   dialogTurns.push({answer,reaction:reply.line,verdict:reply.verdict,
+    analysis:{argumentType:full.argumentType,missingConcept:full.missingConcept,hintLevel:full.hintLevel}});
+   message('pik',reply.line);
+   reaction(reply);
+   status.textContent='';
+   if(reply.verdict==='accepted')finishChat(reply.reason,hintUsed?'assisted':'accepted');
+   else if(full.nextQuestion&&full.nextQuestion!==reply.line)message('pik',full.nextQuestion);
+  }catch{
+   if(s!==serial)return;
+   message('pik','Не удалось проверить свободный ответ. Давай посмотрим варианты.');
+   revealChoices();
+   status.textContent='Можно попробовать отправить текст ещё раз.';
+  }finally{
+   busy=false;
+   if(s===serial&&!done){
+    send.disabled=checkChoice.disabled=attempts>=3;
+    assist.hidden=attempts<3;
+   }
+  }
+ }
+ const send=btn(api?'Отправить Пику':'Отправить аргумент',sendArgument,true);
+ input.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendArgument()}
+ });
+ actions.append(options);
+ micField(input,actions);
+ actions.append(send);
+ composer.append(input,actions,status,choices);
+ message('pik',b.claim);
+ thread.append(helpRow);
+ controls.append(thread,composer);
+ const dev=el('details',undefined,'dev-only');
+ const manual=el('textarea');
+ manual.className='json';
+ manual.placeholder='JSON ответа модели';
+ const capturePrompt=()=>{
+  const answer=input.value.trim();
+  assert(answer,'Напиши аргумент.');
+  return DATA.prompts.debate+'\nСХЕМА:\n'+pretty(DATA.debateSchema)+'\nКОНТЕКСТ:\n'
+   +pretty({claim:b.claim,question:b.prompt,facts:b.facts,history:dialogTurns,answer});
+ };
+ dev.append(el('summary','Ручной режим разработчика'),btn('Скопировать запрос GigaChat',()=>guard(()=>{
+  const prompt=capturePrompt();
+  $('prompt').value=prompt;
+  $('editorDetails').open=true;
+  copyText(prompt);
+ })),manual,btn('Проверить JSON ответа',()=>guard(()=>{
+  if(done||busy||attempts>=3)return;
+  const answer=input.value.trim();
+  assert(answer,'Напиши аргумент.');
+  const reply=JSON.parse(manual.value);
+  validateDebate(reply,b);
+  attempts++;
+  message('student',answer);
+  message('pik',reply.line);
+  dialogTurns.push({answer,reaction:reply.line,verdict:reply.verdict});
+  reaction(reply);
+  if(reply.verdict==='accepted')finishChat('Аргумент отмечен вручную.','manual');
+  else clearChoice();
+ })));
+ controls.append(dev);
+ assist.hidden=true;
+ cat(b.claim,'uncertain',b.prompt);
 }
 }
 function copyText(t){if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(()=>notice('Скопировано.')).catch(()=>notice('Выдели текст и скопируй Ctrl+C.'));else{let q=$('prompt');q.focus();q.select();try{document.execCommand('copy')}catch{}notice('Текст выделен; Ctrl+C для копирования.')}}
