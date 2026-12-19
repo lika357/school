@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import './pik-defense.js'
+import './generated-contract.js'
 const env=process.env,prod=env.NODE_ENV==='production',port=Number(env.PORT||4173)
 const origin=prod?env.MIRROR_ORIGIN:'http://127.0.0.1:'+port
 const chatLine={type:'string',minLength:8,maxLength:155}
@@ -22,6 +23,7 @@ const instructions={
  debate33:'Ты кот Пик. Разбери конкретный довод ученика по фактам и наблюдениям. Индексы фактов с нуля. Возрази одной короткой репликой по существу или признай доказательство. Не принимай простое согласие и угаданный ответ. Не подсказывай итог. Если принял, укажи evidence и correctClaims, nextAction=accept.',
  variant:'Режиссёр урока. Создай короткую завязку Мира, ответ Леи и шутку Пика. Сохрани условия и числа. Не называй ответ. Если в материале пиццы, они одного размера.',
  generation:'Собери черновик учебного сценария MIRROR по формату учителя. Не добавляй неподтверждённых фактов.',
+ teacher_lesson:'Собери полный интерактивный урок. Проверь, что правильный индекс указывает на единственный верный ответ. Верни один JSON-объект со всеми полями из задания. Свяжи наблюдение, спор Пика и новую задачу одним принципом.',
  pik_film:'Три короткие живые реплики кота Пика по порядку трёх подписей кадра. Сначала самоуверенная реплика, затем удивление, затем вопрос о замеченном. Пик говорит о себе в мужском роде. До 54 знаков на реплику. Без цифр, формул и вывода. Пример формата ответа: {"lines":["Я уже выбрал порцию!","Эй, что тут меняется?","А почему так получилось?"],"mood":"curious","pace":"brisk"}. ',
  pik_reply:'Ты кот Пик, считал 3/8 больше 2/4. Проверяй studentArgument о двух одинаковых пиццах: 2/4 = 4/8, поэтому 3/8 < 2/4. Слова «две четверти это четыре восьмых, три одинаковых куска меньше четырёх» являются доказательством. Если verdictOverride=proved, аргумент уже проверен программой, признай ошибку. Если verdictOverride=partial, попроси объяснить почему, без подсказки ответа. Иначе сам оцени, выбери proved, partial или incorrect. В line дай одну дружелюбную реплику Пика. Возражай по существу, задай один конкретный вопрос.'
 }
@@ -60,10 +62,12 @@ async function answer(kind,prompt){
  const cleanedAnswer=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')
  let obj
  try{obj=JSON.parse(cleanedAnswer)}catch(e){
+  if(kind==='teacher_lesson'&&!i)continue
   if(kind!=='pik_film')throw e
   const lines=cleanedAnswer.split(/\r?\n/).map(line=>line.trim().replace(/^["«]|["»]$/g,'')).filter(Boolean)
   obj={lines,mood:'curious',pace:'brisk'}
  }
+ if(kind==='teacher_lesson'&&!globalThis.MirrorDraft.valid(obj,true)){if(!i)continue;fail(502)}
  if(!obj||typeof obj!=='object'||Array.isArray(obj))fail(502)
  if(schema)validate(schema,obj)
  return JSON.stringify(obj)
@@ -146,8 +150,8 @@ export const server=createServer(async(req,res)=>{
  let {kind,prompt}=payload
  if(['pik_film','pik_reply'].includes(kind))fail(400)
  if(!Object.hasOwn(instructions,kind)||typeof prompt!=='string'||!prompt.trim())fail(400)
- if(kind==='generation'&&role!=='teacher')fail(403)
- if(kind!=='generation'){
+ if(['generation','teacher_lesson'].includes(kind)&&role!=='teacher')fail(403)
+ if(!['generation','teacher_lesson'].includes(kind)){
  if(prompt.length>12000)fail(413)
  let obj
  try{obj=JSON.parse(kind==='variant'?prompt.slice(prompt.lastIndexOf('\n{')+1):prompt)}catch{fail(400)}

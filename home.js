@@ -46,7 +46,7 @@ function teacherStep(step){
 }
 for(const h of document.querySelectorAll('[data-teacher-step] h2'))h.tabIndex=-1
 // HTTPS origin of the production MIRROR API. Keep credentials on the server.
-const teacherApiOrigin='https://teens-subsequent-acquired-permission.trycloudflare.com'
+const teacherApiOrigin='https://mistress-litigation-persistent-highway.trycloudflare.com'
 let teacherPass=''
 let teacherReady=false
 let pendingTeacherLink=null
@@ -75,18 +75,19 @@ $('teacher-create').onclick=async()=>{
  }
  button.disabled=true;status.textContent='Готовим черновик задания…'
  try{
- const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'generation',prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
-Верни только JSON. title, question, answer, explanation — короткие строки на русском. scenes — ровно 6 объектов {speaker, line}; speaker: pik, lea или mir; line: до 160 символов. В диалоге участвуют все трое.
+ const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'teacher_lesson',prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
+Верни только JSON. title, question, answer, explanation — короткие строки на русском. scenes — ровно 6 объектов {speaker, line}; speaker: pik, lea или mir; line: до 160 символов. Для каждой реплики добавь emotion (confident, curious, surprised, joyful, skeptical, calm), motion (speak, point, step, react, cheer) и camera (speaker, wide, detail). Меняй планы и жесты по смыслу. Для camera=detail покажи, как герои используют реквизит. В диалоге участвуют все трое.
 1–2: начни с действия и проблемы. Пик уверенно предлагает ошибочную, но правдоподобную версию. Лея или Мир замечает конкретную улику и обращается к зрителю. В question попроси предсказать результат или объяснить улику. Не раскрывай ответ.
 3–4: после ответа ученика Лея и Мир сравнивают два условия, показывают наблюдаемое изменение или расчёт. Из их действий понятно, почему версия Пика не сработала.
 5–6: Пик признаёт ошибку с короткой уместной шуткой. Другой герой применяет вывод к новой ситуации. У каждой реплики есть действие, наблюдение или поворот. Избегай приветствий, повторов и длинных определений.
+Добавь prediction {options, correct}, debate {claim, hint, counterQuestion, options, correct}, check {question, hint, explanation, options, correct}. В каждом options ровно три разных коротких русских ответа (до 180 символов), correct — индекс верного с нуля. prediction относится к исходному вопросу. В debate.claim сформулируй ошибочную позицию Пика, в debate.options только один аргумент опровергает её. Подсказка направляет к наблюдению, не выдавая ответ. check.question — другая ситуация на тот же принцип. Возьми новый предмет, другие числа или условие, которых нет в исходном вопросе и в первых четырёх репликах. Не выдавай ответ на проверку до того, как ученик ответит. В check.explanation объясни ответ в одном предложении.
 prop — один уместный реквизит из lamp, beaker, ruler, magnet, book, map, cube, pizza, cart, magnifier. Если ничего не подходит, верни пустую строку. Не выдумывай факты или результаты опытов.
 Тема: `+topic}),signal:AbortSignal.timeout(49000)})
  const result=await response.json()
  if(response.status===401){teacherPass='';throw Error('Код доступа истёк или неверен. Нажмите «Создать» и введите новый код.') }
- if(!response.ok)throw Error('GigaChat не вернул черновик.')
+ if(!response.ok)throw Error(result.error||'GigaChat не вернул черновик.')
  const draft=JSON.parse(result.content)
- if(!['title','question','answer','explanation'].every(k=>typeof draft[k]==='string'&&draft[k].trim()))throw Error('Ответ модели не прошёл проверку формата.')
+ if(!MirrorDraft.valid(draft,true))throw Error('В черновике не хватает вариантов ответа, спора с Пиком или новой задачи. Попробуйте создать черновик ещё раз.')
  $('teacher-meta').textContent='Черновик GigaChat'
  $('title').textContent=draft.title
  $('prompt').textContent=draft.question
@@ -101,8 +102,36 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
  sceneList.append(item)
  }
  $('summary').append(sceneList)
+ const answerReview=document.createElement('details');
+ const answerTitle=document.createElement('summary');
+ answerTitle.textContent='Проверить вопросы и ответы';
+ answerReview.append(answerTitle);
+ for(const [stage,text,exercise] of [
+  ['Первый вопрос',draft.question,draft.prediction],
+  ['Спор с Пиком',draft.debate.claim,draft.debate],
+  ['Последняя миссия',draft.check.question,draft.check]
+ ]){
+  const block=document.createElement('section');
+  const title=document.createElement('h3');
+  title.textContent=stage;
+  const question=document.createElement('p');
+  question.textContent=text;
+  const options=document.createElement('ol');
+  exercise.options.forEach((value,i)=>{
+   const item=document.createElement('li');
+   if(i===exercise.correct){
+    const solution=document.createElement('strong');
+    solution.textContent='Верный ответ · '+value;
+    item.append(solution);
+   }else item.textContent=value;
+   options.append(item);
+  });
+  block.append(title,question,options);
+  answerReview.append(block);
+ }
+ $('summary').append(answerReview);
  const link=new URL('https://lika357.github.io/school/learn.html')
- link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop'].map(k=>[k,draft[k]]))))
+ link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check'].map(k=>[k,draft[k]]))))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false

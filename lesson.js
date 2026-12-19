@@ -52,65 +52,137 @@ function boot(){
  }
 }
 function openGeneratedLesson(){
- const draft=JSON.parse(params.get('task'))
- const fields=['title','question','answer','explanation']
- const positions={mir:215,pik:480,lea:745}
- const cameras={mir:'left',pik:'pik',lea:'right'}
- if(!draft||!fields.every(key=>typeof draft[key]==='string'&&draft[key].trim()&&draft[key].length<=3500)
-  ||!Array.isArray(draft.scenes)||draft.scenes.length!==6
-  ||!draft.scenes.every(line=>Object.hasOwn(positions,line?.speaker)&&typeof line.line==='string'&&line.line.trim()&&line.line.length<=160))
-  throw Error('Ссылка на урок неполная. Попросите учителя скопировать её заново.')
+ const draft=JSON.parse(params.get('task'));
+ if(!MirrorDraft.valid(draft))throw Error('Ссылка на урок неполная. Попросите учителя скопировать её заново.');
+
+ const positions={mir:215,pik:480,lea:745};
+ const cameras={mir:'left',pik:'pik',lea:'right'};
+ const emotions={confident:'confident',curious:'think',surprised:'surprise',joyful:'joy',skeptical:'skeptic',calm:'neutral'};
+ const motion={speak:'explain',point:'point_right',step:'walk_a',react:'shock',cheer:'celebrate'};
+ const pikMotion={speak:'idle',point:'crouch',step:'walk_a',react:'jump',cheer:'celebrate'};
+ const allowedProps=['lamp','beaker','ruler','magnet','book','map','cube','pizza','cart','magnifier'];
+ const short=(value,limit)=>value.length>limit?value.slice(0,limit-1)+'…':value;
+
+ function actorState(character,entry,at,number){
+  const talking=entry?.speaker===character;
+  const hasMotion=Object.hasOwn(motion,entry?.motion);
+  const move=talking?(hasMotion?entry.motion:number===0?'react':number===2?'cheer':'speak'):null;
+  const x=positions[character]+(move==='step'?(character==='lea'?-48:48):0);
+  const emotion=talking?(Object.hasOwn(emotions,entry?.emotion)?emotions[entry.emotion]:number===2?'joy':'confident'):'focus';
+  const fallback=character==='pik'?'crouch':'think';
+  const pose=at===0?'idle':talking?(character==='pik'?pikMotion:motion)[move]:fallback;
+  return {at,transition:at?320:0,x,y:move==='react'?425:440,scale:character==='pik'?.69:.73,
+   facing:character==='lea'?-1:1,emotion,pose,mouth:'auto',look:[0,0]};
+ }
+
  function makeScene(number,title){
-  const captions=[]
-  let time=180
-  for(const entry of draft.scenes.slice(number*2,number*2+2)){
-   const end=time+Math.max(1650,entry.line.length*78)
-   captions.push({start:time,end,speaker:entry.speaker,text:entry.line})
-   time=end+100
+  const lines=draft.scenes.slice(number*2,number*2+2);
+  const captions=[];
+  let time=140;
+  for(const entry of lines){
+   const end=time+Math.max(1650,entry.line.trim().length*73);
+   captions.push({start:time,end,speaker:entry.speaker,text:entry.line.trim()});
+   time=end+100;
   }
-  const id='generated_scene_'+number
-  const scene={version:DATA.episodes[1].beats[0].scene.version,id,title,durationMs:time,
-   background:['classroom','lab','workshop'][number],captions,
-   objects:['lamp','beaker','ruler','magnet','book','map','cube','pizza','cart','magnifier'].includes(draft.prop)?[{
-    id:'clue',asset:draft.prop,layer:'front',track:[
-     {at:0,transition:0,x:480,y:370,scale:.4,rotation:0,opacity:.2},
-     {at:captions[1].start,transition:250,x:565,y:352,scale:.55,rotation:0,opacity:1}
-    ]
-   }]:[],
-   camera:[{at:0,transition:0,preset:'wide'},...captions.map(c=>({at:c.start,transition:320,preset:cameras[c.speaker]}))],
-   actors:Object.entries(positions).map(([character,x])=>{
-    const makeKey=(at,offset,emotion,pose)=>({at,transition:at?320:0,x:x+offset,y:440,scale:character==='pik'?.79:.73,facing:x>=700?-1:1,emotion,pose,mouth:'auto',look:[0,0]})
-    return {id:character,character,track:[makeKey(0,character==='lea'?38:-38,'neutral','idle'),...captions.map(c=>makeKey(c.start,0,c.speaker===character?(number===2?'joy':'confident'):'focus',c.speaker===character?(character==='pik'?(number===2?'celebrate':'jump'):(number===0?'shock':'explain')):(character==='pik'?'crouch':'think')))]}
-   })}
-  MirrorVisual.validateScene(scene,DATA.catalog)
-  return {type:'scene',id,scene,notes:''}
+  const id='generated_scene_'+number;
+  const hasProp=allowedProps.includes(draft.prop);
+  const objects=hasProp?[{
+   id:'clue',asset:draft.prop,layer:'front',track:[
+    {at:0,transition:0,x:435,y:359,scale:.39,rotation:0,opacity:number===0?.45:1},
+    {at:captions[1].start,transition:370,x:595,y:346,scale:.54,rotation:number===1?-6:0,opacity:1}
+   ]
+  }]:[];
+  const cameraFor=entry=>entry.camera==='wide'?'wide':entry.camera==='detail'&&hasProp?'evidence':cameras[entry.speaker];
+  const scene={version:'1.0',id,title,durationMs:time,background:['classroom','lab','workshop'][number],captions,objects,
+   camera:[{at:0,transition:0,preset:'wide'},...captions.map((c,i)=>({at:c.start,transition:320,preset:cameraFor(lines[i])}))],
+   actors:Object.keys(positions).map(character=>({id:character,character,
+    track:[actorState(character,null,0,number),...captions.map((caption,i)=>actorState(character,lines[i],caption.start,number))]
+   }))};
+  MirrorVisual.validateScene(scene,DATA.catalog);
+  return {type:'scene',id,scene,notes:''};
  }
- const first=makeScene(0,'Завязка'),second=makeScene(1,'Почему так?'),third=makeScene(2,'Вывод')
- episode={...copy(DATA.episodes[1]),title:draft.title,summary:draft.explanation,beats:[
-  first,{id:'generated_prediction',type:'choice',title:'Твоя версия',prompt:draft.question},
-  second,{id:'generated_review',type:'choice',title:'Сверь объяснение',prompt:draft.answer},third
- ]}
- episode.errorCard={...episode.errorCard,id:'generated_error',skill:'Самопроверка',transferBeatId:'generated_review'}
+
+ const first=makeScene(0,'Завязка'),second=makeScene(1,'Почему так?'),third=makeScene(2,'Вывод');
+ const legacyArgument='Опираюсь на то, что герои увидели: '+short(draft.explanation,135);
+ const proof=draft.debate??{
+  claim:draft.scenes.find(line=>line.speaker==='pik')?.line||'Кажется, моя первая догадка была верной. Что показала сцена?',
+  hint:'Вспомни, что изменилось в сцене и какое наблюдение проверяет мою догадку.',
+  counterQuestion:'Какое наблюдение из сцены доказывает твой ответ?',
+  options:['Соглашаюсь, потому что Пик был уверен.',legacyArgument,'Одной догадки достаточно и проверять её не нужно.'],correct:1
+ };
+ const debate={type:'debate',id:'generated_debate',title:'Поговорим с Пиком',
+  prompt:'Объясни Пику, что помогло проверить его догадку.',claim:proof.claim,hint:proof.hint,
+  counterQuestion:proof.counterQuestion,proofOptions:proof.options,proofCorrect:proof.correct,
+  proofSuccess:short(draft.explanation,200),facts:[short(draft.answer,240),short(draft.explanation,450)],
+  example:short(draft.explanation,700)
+ };
+ validateBeat(debate);
+ const firstQuestion={id:'generated_prediction',type:'choice',title:'Твоя версия',prompt:draft.question};
+ const finalQuestion={id:'generated_review',type:'choice',title:'Последняя миссия',prompt:draft.check?.question??draft.answer};
+ episode={...copy(DATA.episodes[1]),id:'generated_lesson',title:draft.title,summary:draft.explanation,
+  subject:'Авторский урок',grade:'школьный',goal:short(draft.question,160),
+  beats:[first,firstQuestion,second,debate,finalQuestion,third]};
+ episode.errorCard={...episode.errorCard,id:'generated_error',skill:'Объяснение и самопроверка',
+  originalTask:short(draft.question,700),expectedAnswer:short(draft.answer,700),transferBeatId:'generated_review'};
+ const renderSharedTask=task;
+
+ function generatedChoice(root,question,initial){
+  const label=el('label','Твой ответ');
+  const select=el('select');
+  select.setAttribute('aria-label','Выбери ответ');
+  select.append(opt('','Выбери ответ'));
+  question.options.forEach((value,i)=>select.append(opt(String(i),value)));
+  label.append(select);
+  const output=el('p','','feedback');
+  output.setAttribute('role','status');
+  const buttons=el('div',undefined,'inline');
+  const helpText=el('p',question.hint||'Вспомни, что герои заметили в предыдущей сцене.','evidence');
+  helpText.hidden=true;
+  const check=btn(initial?'Продолжить к разбору':'Проверить',()=>{
+   if(!select.value){output.textContent='Выбери вариант ответа.';select.focus();return;}
+   if(initial){logs.push({id:'generated_prediction',mode:'prediction',detail:question.options[Number(select.value)]});advance();return;}
+   const correct=Number(select.value)===question.correct;
+   output.className='feedback verdict '+(correct?'correct':'incorrect');
+   output.textContent=correct?question.explanation:'Попробуй другой вариант. '+question.hint;
+   if(correct){
+    select.disabled=true;
+    buttons.replaceChildren(btn('Посмотреть финал',advance,true));
+    reaction({speaker:'lea',line:short(question.explanation,230),verdict:'accepted',camera:'right',emotion:'realize',reason:'Самостоятельная проверка'});
+   }else reaction({speaker:'lea',line:short(question.hint,230),verdict:'partial',camera:'right',emotion:'focus',reason:'Подсказка к проверке'});
+  },true);
+  if(!initial)root.append(btn('Показать подсказку',()=>{
+   helpText.hidden=!helpText.hidden;
+   if(!helpText.hidden)reaction({speaker:'lea',line:short(helpText.textContent,230),verdict:'partial',camera:'right',emotion:'focus',reason:'Подсказка'});
+  }),helpText);
+  buttons.append(check);
+  root.append(label,output,buttons);
+ }
+
  task=b=>{
-  const root=$('task')
-  root.append(el('h3',b.title),el('p',b.prompt))
+  if(b.type==='debate'){renderSharedTask(b);return;}
+  const root=$('task');
+  root.append(el('h3',b.title),el('p',b.prompt));
   if(b.id==='generated_prediction'){
-   const input=el('textarea')
-   input.setAttribute('aria-label','Твой ответ')
-   input.maxLength=1200
-   root.append(el('p','Запиши свою версию. Она не сохраняется и не отправляется.'),input,btn('Продолжить к разбору',()=>{if(input.value.trim())advance();else input.focus()},true))
-  }else root.append(el('p',draft.explanation),btn('Посмотреть финал',advance,true))
- }
+   if(draft.prediction){generatedChoice(root,draft.prediction,true);return;}
+   const input=el('textarea');
+   input.setAttribute('aria-label','Твой ответ');
+   input.maxLength=1200;
+   root.append(el('p','Запиши свою версию.'),input,btn('Продолжить к разбору',()=>{if(input.value.trim())advance();else input.focus()},true));
+  }else if(draft.check)generatedChoice(root,draft.check,false);
+  else root.append(el('p',draft.explanation),btn('Посмотреть финал',advance,true));
+ };
  finish=()=>{
-  speechCancel();player.pause();running=false
-  $('stage').hidden=$('controls').hidden=true
-  $('task').hidden=false
-  $('task').replaceChildren(el('h3','Урок завершён'),el('p',draft.explanation),btn('Посмотреть снова',()=>show(0,true),true))
- }
- $('stage').hidden=$('controls').hidden=true
- $('task').hidden=false
- $('now').textContent=draft.title
- $('task').replaceChildren(el('h3',draft.title),el('p','Посмотри историю, предложи свою версию и сравни её с объяснением.'),btn('Начать урок',()=>show(0,true),true))
+  speechCancel();player.pause();running=false;
+  $('stage').hidden=$('controls').hidden=true;
+  $('task').hidden=false;
+  $('task').replaceChildren(el('h3','Урок завершён'),el('p',draft.explanation),
+   btn('Посмотреть снова',()=>{logs=[];show(0,true)},true));
+ };
+ $('stage').hidden=$('controls').hidden=true;
+ $('task').hidden=false;
+ $('now').textContent=draft.title;
+ $('task').replaceChildren(el('h3',draft.title),el('p','Посмотри мультфильм, обсуди его с Пиком и проверь себя на новом примере.'),
+  btn('Начать урок',()=>{logs=[];show(0,true)},true));
 }
 try{boot()}catch(err){$('stage').hidden=$('controls').hidden=true;$('task').hidden=false;$('task').textContent=err.message;$('now').textContent='Не удалось открыть задание'}
 function refreshUI(){
