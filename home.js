@@ -88,7 +88,7 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
  if(!response.ok)throw Error(result.error||'GigaChat не вернул черновик.')
  const draft=JSON.parse(result.content)
  if(!MirrorDraft.valid(draft,true))throw Error('В черновике не хватает вариантов ответа, спора с Пиком или новой задачи. Попробуйте создать черновик ещё раз.')
- $('teacher-meta').textContent='Черновик GigaChat'
+ $('teacher-meta').textContent=result.reviewed?'Черновик GigaChat прошёл повторную проверку':'Черновик GigaChat'
  $('title').textContent=draft.title
  $('prompt').textContent=draft.question
  $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation

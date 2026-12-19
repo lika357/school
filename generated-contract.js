@@ -22,5 +22,23 @@
       && text(check.question, 240) && normalized(check.question) !== normalized(draft.question)
       && text(check.explanation, 240) && text(check.hint, 180);
   }
-  globalThis.MirrorDraft = { valid };
+
+  function normalize(draft) {
+    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return draft;
+    const labels = { 'пик':'pik', 'лея':'lea', 'мир':'mir' };
+    if (Array.isArray(draft.scenes)) draft.scenes=draft.scenes.map(entry=>{
+      if(!entry||typeof entry.speaker!=='string')return entry;
+      const name=normalized(entry.speaker);
+      return {...entry,speaker:labels[name]||name};
+    });
+    for(const key of ['prediction','debate','check']){
+      const box=draft[key];
+      if(!box||!Array.isArray(box.options)||typeof box.correct!=='string')continue;
+      const text=box.correct.trim();
+      const i=/^[0-2]$/.test(text)?Number(text):box.options.findIndex(x=>typeof x==='string'&&normalized(x)===normalized(text));
+      if(i>=0)box.correct=i;
+    }
+    return draft;
+  }
+  globalThis.MirrorDraft = { valid, normalize };
 })();
