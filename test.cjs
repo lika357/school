@@ -6,7 +6,18 @@ p.setDefaultTimeout(3000);p.on('pageerror',e=>{errors.push(e.message);console.er
 const url=process.env.TEST_URL||require('node:url').pathToFileURL(process.cwd()+'/').href
 const go=f=>p.goto(url+f), click=s=>p.locator('#task').getByRole('button',{name:s,exact:true}).click()
 const fill=async vals=>{for(let [i,v] of vals.entries())await p.locator('#task input:visible:not([type=checkbox])').nth(i).fill(String(v))}
-const proof=async()=>{let [a,b,c,d]=(await p.locator('#task p,#task h3').allTextContents()).find(x=>x.match(/\d+\/\d+/g)?.length===2).match(/\d+/g).map(Number);await fill([a*d>b*c?'>':a*d<b*c?'<':'=',a*d,b*c])}
+const proof=async(correct=true)=>{
+ const [a,b,c,d]=(await p.locator('#task p,#task h3').allTextContents())
+  .find(x=>x.match(/\d+\/\d+/g)?.length===2).match(/\d+/g).map(Number);
+ const left=a*d,right=b*c,den=b*d,sign=left>right?'>':left<right?'<':'=';
+ const select=p.getByRole('combobox',{name:'Выбери сравнение дробей'});
+ if(await select.count()){
+  const label=left+'/'+den+' '+sign+' '+right+'/'+den;
+  const labels=await select.locator('option').allTextContents();
+  assert.equal(labels.filter(x=>x===label).length,1);
+  await select.selectOption({label:correct?label:labels.slice(1).find(x=>x!==label)});
+ }else await fill([sign,left,right]);
+}
 const scene=async()=>{await p.evaluate(()=>player.seek(player.scene.durationMs));await p.waitForTimeout(800)}
 try{
  for(let width of [1280,390,320]){
@@ -42,11 +53,11 @@ try{
  await p.locator('#play').click();await p.waitForTimeout(480)
  console.log('Audio + rewind + pause OK')
  await p.screenshot({path:'../film.png'})
- await scene();await p.screenshot({path:'../experiment.png'});await p.locator('#task select[aria-label="Прогноз долей"]').selectOption('<');await click('Сравнить доли');await click('Продолжить');await scene()
+ await scene();await p.screenshot({path:'../experiment.png'});assert.equal(await p.locator('#task select[aria-label="Прогноз долей"]').count(),0);await click('Сравнить доли');assert((await p.locator('#task .feedback').innerText()).includes('Справа больше'));await click('Продолжить');await scene()
  await p.screenshot({path:'../argument.png'});await p.locator('#task textarea').first().fill('У меня есть доказательство');await click('Отправить аргумент')
  assert((await p.locator('#task').innerText()).includes('Свободный ответ не оценён'))
- await click('Показать расчёт');await fill([12,16,'<']);await click('Проверить вычисления');await click('Продолжить')
- await fill(['=',0,0]);await click('Проверить');await click('Новая задача')
+ await click('Выбрать доказательство');await p.locator('#task').getByRole('button',{name:/Привести к общему знаменателю/}).click();await click('Проверить выбранное доказательство');await click('Продолжить')
+ await proof(false);await click('Проверить');await click('Новая задача')
  await proof();await click('Проверить');await click('Ещё одна самостоятельная задача');await click('Нужна подсказка');await click('Новая задача')
  await proof();await click('Проверить');await click('Ещё одна самостоятельная задача');await proof();await click('Проверить');await click('Завершить приключение');await scene()
  assert.equal(await p.evaluate(()=>cardResult.status),'confirmed_demo')
