@@ -2,16 +2,28 @@ import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
+import './pik-defense.js'
 const env=process.env,prod=env.NODE_ENV==='production',port=Number(env.PORT||4173)
 const origin=prod?env.MIRROR_ORIGIN:'http://127.0.0.1:'+port
+const chatLine={type:'string',minLength:8,maxLength:155}
 if(prod&&(!/^https:\/\/[\w.-]+$/.test(origin)||(env.GATEWAY_SECRET||'').length<32))throw Error('Configure origin and signed gateway')
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const schemas=Object.fromEntries(['debate33','diagnosis33','variant'].map(k=>[k,JSON.parse(read(''+k+'.schema.json'))]))
+const filmSchema={type:'object',required:['lines','mood','pace'],properties:{
+ lines:{type:'array',minItems:3,maxItems:3,items:chatLine},
+ mood:{enum:['curious','playful']},pace:{enum:['brisk','steady']}
+}}
+const replySchema={type:'object',required:['verdict','line'],properties:{
+ verdict:{enum:['proved','partial','incorrect']},line:chatLine
+}}
+Object.assign(schemas,{pik_film:filmSchema,pik_reply:replySchema})
 const instructions={
  diagnosis33:'Определи выбор ученика по пояснению. При неясности selection=3. Причина ошибки только гипотеза. Предложи одно короткое уточнение.',
  debate33:'Ты кот Пик. Разбери конкретный довод ученика по фактам и наблюдениям. Индексы фактов с нуля. Возрази одной короткой репликой по существу или признай доказательство. Не принимай простое согласие и угаданный ответ. Не подсказывай итог. Если принял, укажи evidence и correctClaims, nextAction=accept.',
  variant:'Режиссёр урока. Создай короткую завязку Мира, ответ Леи и шутку Пика. Сохрани условия и числа. Не называй ответ. Если в материале пиццы, они одного размера.',
- generation:'Собери черновик учебного сценария MIRROR по формату учителя. Не добавляй неподтверждённых фактов.'
+ generation:'Собери черновик учебного сценария MIRROR по формату учителя. Не добавляй неподтверждённых фактов.',
+ pik_film:'Три короткие живые реплики кота Пика по порядку трёх подписей кадра. Сначала самоуверенная реплика, затем удивление, затем вопрос о замеченном. Пик говорит о себе в мужском роде. До 54 знаков на реплику. Без цифр, формул и вывода. Пример формата ответа: {"lines":["Я уже выбрал порцию!","Эй, что тут меняется?","А почему так получилось?"],"mood":"curious","pace":"brisk"}. ',
+ pik_reply:'Ты кот Пик, считал 3/8 больше 2/4. Проверяй studentArgument о двух одинаковых пиццах: 2/4 = 4/8, поэтому 3/8 < 2/4. Слова «две четверти это четыре восьмых, три одинаковых куска меньше четырёх» являются доказательством. Если verdictOverride=proved, аргумент уже проверен программой, признай ошибку. Если verdictOverride=partial, попроси объяснить почему, без подсказки ответа. Иначе сам оцени, выбери proved, partial или incorrect. В line дай одну дружелюбную реплику Пика. Возражай по существу, задай один конкретный вопрос.'
 }
 const fail=status=>{throw Object.assign(Error(),{status})}
 function validate(s,v){
@@ -41,11 +53,17 @@ async function answer(kind,prompt){
  const cleaned=prompt.replace(/[\w.+-]+@[\w.-]+\.\w+|\+?\d[\d ()-]{9,}\d/g,'[скрыто]')
  for(let i=0;i<2;i++){
  const r=await fetch('https://api.giga.chat/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+await getToken(),'Content-Type':'application/json'},
- body:JSON.stringify({model:(!env.GIGACHAT_MODEL||env.GIGACHAT_MODEL==='GigaChat')?'GigaChat-2':env.GIGACHAT_MODEL,messages:[{role:'system',content:system},{role:'user',content:cleaned}],temperature:kind==='variant'?.65:.15,max_tokens:schema?900:5000}),signal:AbortSignal.timeout(20000)})
+ body:JSON.stringify({model:(!env.GIGACHAT_MODEL||env.GIGACHAT_MODEL==='GigaChat')?'GigaChat-2':env.GIGACHAT_MODEL,messages:[{role:'system',content:system},{role:'user',content:cleaned}],temperature:['variant','pik_film'].includes(kind)?.65:.15,max_tokens:schema?900:5000}),signal:AbortSignal.timeout(20000)})
  if(r.status===401&&!i){token=null;continue}
  if(!r.ok)fail(r.status===429?429:502)
  const raw=(await r.json()).choices[0].message.content
- const obj=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
+ const cleanedAnswer=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')
+ let obj
+ try{obj=JSON.parse(cleanedAnswer)}catch(e){
+  if(kind!=='pik_film')throw e
+  const lines=cleanedAnswer.split(/\r?\n/).map(line=>line.trim().replace(/^["«]|["»]$/g,'')).filter(Boolean)
+  obj={lines,mood:'curious',pace:'brisk'}
+ }
  if(!obj||typeof obj!=='object'||Array.isArray(obj))fail(502)
  if(schema)validate(schema,obj)
  return JSON.stringify(obj)
@@ -68,7 +86,7 @@ export const server=createServer(async(req,res)=>{
  if(req.headers.origin&&req.headers.origin!==origin)fail(403)
  res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Credentials','true')
  res.setHeader('X-Content-Type-Options','nosniff')
- if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, GET');res.writeHead(204);return res.end()}
+ if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Mirror-Session');res.setHeader('Access-Control-Allow-Methods','POST, GET');res.writeHead(204);return res.end()}
  const path=new URL(req.url,'http://localhost').pathname
  if(!path.startsWith('/api/')){
  if(prod||req.method!=='GET'||!/^\/(?:[\w-]+\.(?:html|css|js)|(?:mir|lea|pik)\.svg)?$/.test(path))fail(404)
@@ -78,13 +96,55 @@ export const server=createServer(async(req,res)=>{
  }
  const [id,role]=user(req),configured=!!env.GIGACHAT_CREDENTIALS
  if(path==='/api/status'&&req.method==='GET')return send(200,{configured,role})
- if(path!=='/api/ask'||req.method!=='POST')fail(404)
+ if(!['/api/ask','/api/pik-film','/api/pik-reply'].includes(path)||req.method!=='POST')fail(404)
  if(req.headers.origin!==origin||req.headers['content-type']?.split(';')[0]!=='application/json')fail(403)
- if(!configured)fail(503)
  let size=0,chunks=[]
  for await(const chunk of req){size+=chunk.length;if(size>64000)fail(413);chunks.push(chunk)}
- let kind,prompt
- try{({kind,prompt}=JSON.parse(Buffer.concat(chunks).toString()))}catch{fail(400)}
+ let payload
+ try{payload=JSON.parse(Buffer.concat(chunks).toString())}catch{fail(400)}
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))fail(400)
+ for(const [key,q] of quota)if(q.exp<Date.now())quota.delete(key)
+ const q=quota.get(id)||{count:0,exp:Date.now()+60000};quota.set(id,q)
+ if(++q.count>12||busy>=4)fail(429)
+ if(path!=='/api/ask'){
+  const {strategy,studentArgument}=payload
+  const {routes,assemble,provenArgument}=globalThis.MirrorPik
+  if(typeof strategy!=='string'||!Object.hasOwn(routes,strategy))fail(400)
+  const route=routes[strategy]
+  if(path==='/api/pik-film'){
+   if(!configured)return send(200,assemble(strategy))
+   busy++
+   try{
+    const direction=JSON.parse(await answer('pik_film',JSON.stringify({goal:route.title,storyboard:route.beats,example:route.story})))
+    direction.lines=direction.lines.map((value,i)=>{
+     const line=value.trim()
+     return /\d|четверт|восьм|половин|больше|меньше|поместил|влезл/i.test(line)||line.length>64?route.story[i]:line
+    })
+    return send(200,assemble(strategy,direction))
+   }catch{return send(200,assemble(strategy))}
+   finally{busy--}
+  }
+  if(typeof studentArgument!=='string'||!studentArgument.trim()||studentArgument.length>600)fail(400)
+  if(!configured)fail(503)
+  const bareResult=/^(?:потому что\s+)?(?:(?:три восьмых|3\s*\/\s*8|левая порция)\s+(?:меньше|больше)(?:\s+(?:двух четвертей|2\s*\/\s*4))?|3\s*\/\s*8\s*[<>=]\s*2\s*\/\s*4)[.!\s]*$/i.test(studentArgument.trim())
+  const verdictOverride=provenArgument(strategy,studentArgument)?'proved':bareResult?'partial':null
+  busy++
+  try{
+   const reply=JSON.parse(await answer('pik_reply',JSON.stringify({claim:route.claim,keyFact:route.proof,verifiedExplanation:route.observation,verdictOverride,studentArgument})))
+   if((verdictOverride&&reply.verdict!==verdictOverride)||/^\s*(?:кот\s+)?пик[!,.:\s]/i.test(reply.line)){
+    const verdict=verdictOverride||'partial'
+    const line=verdict==='proved'?route.options[route.correct][1]:route.options[1-route.correct][1]
+    return send(200,{line,verdict})
+   }
+   return send(200,reply)
+  }catch{
+   if(verdictOverride)return send(200,{verdict:verdictOverride,line:route.options[verdictOverride==='proved'?route.correct:1-route.correct][1]})
+   fail(502)
+  }finally{busy--}
+ }
+ if(!configured)fail(503)
+ let {kind,prompt}=payload
+ if(['pik_film','pik_reply'].includes(kind))fail(400)
  if(!Object.hasOwn(instructions,kind)||typeof prompt!=='string'||!prompt.trim())fail(400)
  if(kind==='generation'&&role!=='teacher')fail(403)
  if(kind!=='generation'){
@@ -95,9 +155,6 @@ export const server=createServer(async(req,res)=>{
  if(!obj||!needed.every(k=>Object.hasOwn(obj,k)))fail(400)
  prompt=JSON.stringify(obj)
  }
- for(const [key,q] of quota)if(q.exp<Date.now())quota.delete(key)
- const q=quota.get(id)||{count:0,exp:Date.now()+60000};quota.set(id,q)
- if(++q.count>12||busy>=4)fail(429)
  busy++;try{return send(200,{content:await answer(kind,prompt)})}finally{busy--}
  }catch(e){const code=e.status||502;send(code,{error:({503:'GigaChat не настроен',429:'Повтори через минуту',403:'Доступ ограничен',401:'Нужен вход'})[code]||'Запрос не выполнен'})}
 })

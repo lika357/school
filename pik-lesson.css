@@ -1,0 +1,39 @@
+* { box-sizing: border-box }
+:root { color-scheme: dark; font-family: system-ui, sans-serif; color: #eafff3; background: #071d17; --mint: #a4ffbf; --muted: #b6d6c6; --line: #34604e }
+body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 82% 20%, #144c36, transparent 53%), #071d17 }
+.top { display: flex; padding: 10px max(16px, calc((100% - 1040px)/2)); justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: #0a382a }
+.top a { display: flex; align-items: center; gap: 7px; color: inherit; text-decoration: none; font-size: 19px; font-weight: 850 }
+.top span { color: #d7f9e4; font-size: 14px }
+main { width: min(100% - 32px, 960px); margin: 26px auto 45px }
+h1 { margin: 0 0 18px; font-size: clamp(29px, 5vw, 52px); letter-spacing: -.035em; text-shadow: 0 0 28px #68e99449 }
+h2 { font-size: clamp(22px, 4vw, 34px); margin: 0 0 8px; line-height: 1.15; outline: none }
+p { line-height: 1.52 }
+nav ol { margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; list-style: none }
+nav li { text-align: center; padding: 8px 0; color: var(--muted); font-size: clamp(11px, 2.7vw, 14px); border-bottom: 2px solid var(--line) }
+nav [aria-current] { color: var(--mint); border-color: var(--mint); font-weight: 750 }
+.lesson { border: 1px solid #47745b; background: #102b21; border-radius: 22px; padding: clamp(15px, 4vw, 30px); min-width: 0 }
+.options { display: grid; gap: 8px; margin: 13px 0 }
+button, .control { font: inherit; font-weight: 650; color: #ecfff3; border: 1px solid #578772; border-radius: 12px; padding: 10px 15px; background: #183c2d; min-height: 45px; cursor: pointer; text-align: left; }
+button:hover { background: #245541 }
+button.primary { background: var(--mint); color: #09291e; border-color: var(--mint); box-shadow: 0 0 18px #65ea9b38 }
+button:disabled { opacity: .52; cursor: default }
+button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid #f4d18e; outline-offset: 3px }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 }
+.debate { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 11px; margin: 12px 0 }
+.debate img { width: 78px; height: 78px; object-fit: contain }
+.debate blockquote, .feedback:not(:empty) { margin: 0; border-left: 3px solid var(--mint); border-radius: 6px 12px 12px 6px; background: #1c4635; padding: 12px; line-height: 1.45 }
+textarea { display: block; width: 100%; min-height: 82px; resize: vertical; font: inherit; background: #0a2119; color: inherit; border: 1px solid #578772; border-radius: 12px; padding: 10px }
+.caption { min-height: 3.2em; font-size: clamp(15px, 3vw, 21px); font-weight: 720; margin: 8px 0; }
+.meta, small { color: var(--muted) }
+.stage { position: relative; overflow: hidden; border-radius: 16px; background: radial-gradient(ellipse at 51% 83%, #377850, #144e39 53%, #092e24); border: 1px solid #528067 }
+.stage svg { display: block; width: 100%; max-height: 355px }
+.stage .pik { position: absolute; width: 22%; max-width: 158px; top: 2%; right: 3%; transform-origin: 50% 80%; animation: bounce .5s ease both; filter: drop-shadow(0 6px 6px #071d177a); pointer-events: none }
+.stage[data-pose=think] .pik { rotate: -9deg }
+.stage[data-pose=surprise] .pik { rotate: 8deg; scale: 1.08 }
+.stage[data-pose=joy] .pik, .stage[data-pose=realize] .pik { rotate: -4deg; scale: 1.05 }
+.stage[data-camera=detail] { background: radial-gradient(ellipse at 50% 67%, #468b60, #0b3427 72%) }
+@keyframes bounce { 0% { translate: 0 5px } 60% { translate: 0 -7px } }
+.seek { width: 100%; accent-color: var(--mint); min-height: 24px }
+.is-correct { color: var(--mint) }
+[hidden] { display: none !important }
+@media(prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important } }
