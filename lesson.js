@@ -164,10 +164,7 @@ function openGeneratedLesson(){
   root.append(el('h3',b.title),el('p',b.prompt));
   if(b.id==='generated_prediction'){
    if(draft.prediction){generatedChoice(root,draft.prediction,true);return;}
-   const input=el('textarea');
-   input.setAttribute('aria-label','Твой ответ');
-   input.maxLength=1200;
-   root.append(el('p','Запиши свою версию.'),input,btn('Продолжить к разбору',()=>{if(input.value.trim())advance();else input.focus()},true));
+   root.append(btn('Посмотреть объяснение',advance,true));
   }else if(draft.check)generatedChoice(root,draft.check,false);
   else root.append(el('p',draft.explanation),btn('Посмотреть финал',advance,true));
  };

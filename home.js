@@ -171,34 +171,9 @@ $('teacher-mic').onclick=()=>{
  recognition.onend=()=>{recognition=null;$('teacher-mic').setAttribute('aria-pressed','false')}
  try{recognition.start()}catch{recognition=null;$('mic-state').textContent='Введите тему вручную.'}
 }
-function historyView(){
- let list=[]
- try{list=JSON.parse(localStorage.getItem('mirror_learning_history_33')||'[]').filter(x=>x?.mechanic).reverse()}catch{}
- const root=$('cards');root.replaceChildren()
- function line(box,t,tag='p'){let n=document.createElement(tag);n.textContent=t;box.append(n);return n}
- line(root,list.length?'Результаты хранятся в этом браузере.':'Пока нет карточек. Выбери задачу и объясни свой ответ.').style.marginTop='16px'
- const seen=new Set()
- for(const h of list){
- const i=['history','fraction','race'].indexOf(h.mechanic),k=h.mechanic+JSON.stringify(h.originalPair)
- if(i<0||seen.has(k))continue
- seen.add(k)
- const box=line(root,'','article');box.className='sheet'
- const ok=['confirmed_demo','mastered','review_passed'].includes(h.status)
- line(box,DATA.episodes[i].title,'h3')
- line(box,(ok?'Проверка пройдена':'Нужно разобраться')+' · '+new Date(h.checkedAt).toLocaleDateString('ru'))
- if(h.task)line(box,h.task)
- if(h.selection)line(box,'Твой ответ — '+h.selection)
- if(h.explanation)line(box,'Твоё объяснение — '+h.explanation);if(h.attempts)line(box,'Попыток — '+h.attempts+' · Подсказок — '+(h.hints||0));if(!ok&&h.method)line(box,h.method)
- if(h.nextReviewAt)line(box,'Повторение — '+new Date(h.nextReviewAt).toLocaleDateString('ru'))
- if(h.checks?.length)line(box,'Самостоятельных проверок — '+h.independentChecks)
- const link=line(box,ok?'Повторить →':'Вернуться к задаче →','a')
- link.href='learn.html?lesson='+i+(i===1&&h.originalPair?'&pair='+encodeURIComponent(h.originalPair.map(x=>x.join('/')).join(',')):'')+(ok?'&review='+list.indexOf(h):'')
- }
-}
 function route(){
  const id=['student','teacher'].includes(location.hash.slice(1))?location.hash.slice(1):'home'
  document.querySelectorAll('.view,[data-nav]').forEach(x=>x.classList.toggle('active',(x.dataset.nav||x.id)===id))
- if(id==='student')historyView()
  scrollTo(0,0)
 }
 onhashchange=route;onpageshow=route;route()

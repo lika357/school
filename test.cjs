@@ -33,14 +33,17 @@ try{
  console.log('Widths and navigation OK')
  await p.setViewportSize({width:1150,height:810})
  await go('learn.html?lesson=1&pair=1/3,1/6&preview=1')
- assert((await p.locator('#task').innerText()).includes('1/3'));await click('1/3 больше');await click('Проверить ответ');await proof();await click('Проверить объяснение')
+ assert((await p.locator('#task').innerText()).includes('1/3'));await click('1/3 больше');await click('Проверить ответ');await proof();await click('Проверить ответ')
  assert.equal(await p.evaluate(()=>hist33.length),0)
  await go('learn.html?lesson=1')
  assert(await p.evaluate(()=>DATA.episodes.every(validateEpisode)))
- await click('2/4 больше');await click('Проверить ответ');await proof();await click('Проверить объяснение')
+ await click('2/4 больше');await click('Проверить ответ');await proof();await click('Проверить ответ')
  assert.equal(await p.evaluate(()=>diagnosticResult.route),'next_task')
  for(const [label,vals,key] of [['Смотрю только на нижние числа',['<'],'denominator'],['Пока не понимаю, что означают числа',['5','2'],'foundation'],['Путаюсь, когда дробь записывают иначе',['>'],'equivalence'],['Смотрю только на верхние числа',['<'],'numerator']]){
- await go('learn.html?lesson=1');await click('3/8 больше');await click('Проверить ответ');await click(label);await fill(vals);await click('Проверить объяснение')
+ await go('learn.html?lesson=1');await click('3/8 больше');await click('Проверить ответ');await click(label);const select=p.getByRole('combobox',{name:'Выбери ответ'});
+ const labels=await select.locator('option').allTextContents();
+ const labelToChoose=vals.length===1?labels.find(x=>x.includes(' '+vals[0]+' ')):vals.join('/');
+ await select.selectOption({label:labelToChoose});await click('Проверить ответ')
  assert.equal(await p.evaluate(()=>diagnosticResult.strategy),key)
  }
  console.log('Preview + mastery + 4 branches OK')
