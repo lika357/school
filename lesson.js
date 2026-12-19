@@ -3,7 +3,7 @@ const num=[0,1,2].includes(n)?n:1
 $('episodeSelect').value=String(num)
 for(const h of hist33)if(Array.isArray(h?.attemptKeys))for(const k of h.attemptKeys)learnerTransferSeen.add(k)
 function boot(){
- if(params.has('task')){openGeneratedLesson();return}
+ if(params.has('task')||location.hash.startsWith('#task=')){openGeneratedLesson();return}
 
  let e=copy(DATA.episodes[num])
  if(params.has('pair')){
@@ -52,7 +52,7 @@ function boot(){
  }
 }
 function openGeneratedLesson(){
- const draft=JSON.parse(params.get('task'));
+ const draft=JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
  if(!MirrorDraft.valid(draft))throw Error('Ссылка на урок неполная. Попросите учителя скопировать её заново.');
 
  const positions={mir:215,pik:480,lea:745};
@@ -182,6 +182,7 @@ function openGeneratedLesson(){
   btn('Начать урок',()=>{logs=[];show(0,true)},true));
 }
 try{boot()}catch(err){$('stage').hidden=$('controls').hidden=true;$('task').hidden=false;$('task').textContent=err.message;$('now').textContent='Не удалось открыть задание'}
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#task='))location.reload()});
 function refreshUI(){
  $('topic').textContent=(previewOnly?'Предпросмотр · ':'')+episode.title
  $('steps').style.width=$('progress').style.width

@@ -131,11 +131,11 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
  }
  $('summary').append(answerReview);
  const link=new URL('https://lika357.github.io/school/learn.html')
- link.searchParams.set('task',JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check'].map(k=>[k,draft[k]]))))
+ link.hash='task='+encodeURIComponent(JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check'].map(k=>[k,draft[k]]))))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false
- $('preview').href=new URL('learn.html'+link.search,location.href).href
+ $('preview').href=new URL('learn.html'+link.hash,location.href).href
  $('preview').hidden=false
  $('teacher-confirm').hidden=false
  teacherStep('preview')
