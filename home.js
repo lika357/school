@@ -14,7 +14,7 @@ for(const grid of document.querySelectorAll('.lesson-grid'))for(const i of [1,2,
  card.className='lesson-card '+style
  card.innerHTML='<span class="meta">'+e.subject+' · '+e.grade+' класс</span><h3>'+e.title+'</h3><p>'+desc+'</p><img alt="" src="'+img+'.svg">'
  if(teacher){card.dataset.id=i;card.onclick=()=>{current=i;update();$('title').scrollIntoView({block:'center',behavior:'smooth'})}}
- else card.href=i===1?'pik.html':'learn.html?lesson='+i
+ else card.href='learn.html?lesson='+i
  grid.append(card)
 }
 const fields=[...$('pair').querySelectorAll('input')]

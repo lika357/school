@@ -12,6 +12,34 @@ function boot(){
  e=fractionVariant(parsePair33(pair.replace(',',' и ')),'Пока нет ответа','Диагностика')
  }
  install(e)
+ const route=params.get('route')
+ if(num===1&&!params.has('studio')&&!params.has('review')&&['numerator','denominator'].includes(route)){
+  const pair=fractionPair(e)
+  const title=route==='numerator'?'Разрезаем четверти':'Накладываем дольки'
+  $('stage').hidden=$('controls').hidden=true
+  $('task').hidden=false
+  $('now').textContent=title
+  $('task').replaceChildren(el('h3',title),btn('Смотреть мультфильм',async event=>{
+   const current=event.currentTarget
+   current.disabled=true
+   let style=null
+   if(apiRoot)try{
+    const result=await fetch(apiRoot+'/api/pik-film',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({strategy:route}),signal:AbortSignal.timeout(4500)
+    })
+    if(result.ok){
+     const plan=await result.json()
+     if(plan.source==='gigachat')style=plan.frames
+    }
+   }catch{}
+   const sceneEpisode=routeEpisode33(pair,'3/8 больше',route,'hypothesis','>')
+   if(style?.[2]?.line)sceneEpisode.beats.find(beat=>beat.id==='f03').scene.captions[1].text=style[2].line
+   install(sceneEpisode)
+   startRun()
+  },true))
+  return
+ }
  if(params.has('studio')){
  document.body.classList.add('studio');$('modeToggle').click();$('editorDetails').open=true
  $('exit').href='index.html#teacher'

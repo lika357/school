@@ -14,10 +14,77 @@ function number33(v){let s=String(v).trim().replace(',','.');return /^-?\d+(?:\.
 function newPair33(original,seed=0){let a=original.flat().join('_'), rev=original.slice().reverse().flat().join('_');let all=[[[2,5],[3,8]],[[3,7],[4,9]],[[4,9],[3,7]],[[2,3],[4,6]],[[1,4],[2,9]],[[3,8],[4,10]],[[4,7],[5,9]],[[1,3],[2,5]],[[3,5],[5,8]],[[2,9],[1,4]]];for(let b=3;b<=12;b++)for(let d=2;d<=12;d++)for(let n=1;n<b;n++){let c=(n+seed*3)%(d-1)+1;all.push([[n,b],[c,d]])}all=all.filter(p=>![a,rev].includes(p.flat().join('_')));return all[seed%all.length]}
 function finiteDecimal33(n,d){let gcd=(a,b)=>b?gcd(b,a%b):a;d/=gcd(n,d);while(d%2===0)d/=2;while(d%5===0)d/=5;return d===1}
 function fracFields33(pair){let z=crossPair(pair);return {question:`Сравни ${text33(pair)}. Какой знак подходит? Докажи ответ двумя дробями с общим знаменателем.`,fields:[['Знак между дробями (<, > или =)'],['Левая дробь после преобразования'],['Правая дробь после преобразования']],validate:vs=>{if(rel33(vs[0])!==z.relation)return false;let f=vs.slice(1).map(s=>String(s).trim().match(/^(\d{1,6})\s*\/\s*(\d{1,6})$/));if(f.every(Boolean)){let [a,b]=f.map(x=>[+x[1],+x[2]]);return a[1]>0&&a[1]===b[1]&&a[0]*z.b===z.a*a[1]&&b[0]*z.d===z.c*b[1]}let [a,b]=vs.slice(1).map(number33);return Number.isFinite(a)&&Number.isFinite(b)&&((a===z.l&&b===z.r)||(finiteDecimal33(z.a,z.b)&&finiteDecimal33(z.c,z.d)&&Math.abs(a*z.b-z.a)<1e-9&&Math.abs(b*z.d-z.c)<1e-9))},explain:`Например, ${z.a}/${z.b} = ${z.l}/${z.den}, ${z.c}/${z.d} = ${z.r}/${z.den}; ${z.l} ${z.relation} ${z.r}. Подходят и другие общие знаменатели, точные десятичные записи или перекрёстные произведения.`}}
+
+function directPizzeria33(episode, strategy, pair, styled) {
+  const openingBeat = episode.beats.find(beat => beat.id === 'f01');
+  const opening = openingBeat.scene;
+  const followup = episode.beats.find(beat => beat.id === 'f03').scene;
+  const debate = episode.beats.find(beat => beat.type === 'debate');
+  const numerator = strategy === 'numerator';
+  const demonstration = text33(pair) === '3/8 и 2/4';
+  const line = numerator
+    ? 'Я посчитал свои кусочки. Их больше, значит моя порция больше!'
+    : 'Внизу стоит число побольше. Значит, и кусочки крупнее!';
+  const challenge = numerator ? 'Лея, зачем резать ещё раз? Кусков же станет больше!' : 'Постой! Моя долька правда влезает в твою?';
+  const finalLine = numerator ? 'Разрежем те же куски пополам. Что стало с порцией?' : 'Наложим маленькую дольку на большую. Что заметишь?';
+
+  opening.title = numerator ? 'Порция Пика' : 'Какая долька больше';
+  if (!styled) {
+    opening.captions[0].text = 'Пик! Вот наши порции.';
+    opening.captions[1].text = 'Пиццы одинаковые. Сравним?';
+  }
+  opening.captions[2].text = line;
+  opening.captions[3].text = finalLine;
+  if (demonstration) openingBeat.id = opening.id = numerator ? 'f01_numerator' : 'f01_denominator';
+  const pik = opening.actors.find(actor => actor.character === 'pik');
+  pik.track.find(key => key.at === 7400).emotion = numerator ? 'confident' : 'skeptic';
+  pik.track.forEach(key => { key.mouth = 'auto'; });
+  const surprise = pik.track.find(key => key.at === 10400);
+  surprise.emotion = 'surprise';
+  surprise.pose = numerator ? 'shock' : 'crouch';
+  const closeup = opening.camera.find(key => key.preset === 'evidence');
+  closeup.transition = 420;
+  followup.captions[0].text = numerator ? 'Кусков больше, а пиццы столько же.' : 'В четверть помещаются две восьмушки.';
+  if (!demonstration) followup.captions[0].text = numerator ? 'Разрез меняет количество кусков, а не размер порции.' : 'У одинаковых целых чем больше частей, тем мельче каждая.';
+  followup.captions[1].text = challenge;
+
+  const shortShot = (scene, scale) => {
+    const time = value => Math.round(value * scale);
+    scene.durationMs = time(scene.durationMs);
+    for (const track of [scene.camera, ...scene.actors.map(x=>x.track), ...scene.objects.map(x=>x.track)]) {
+      let previous = -1;
+      for (const key of track) {
+        const start = key.at;
+        key.at = Math.max(previous+1,time(start));
+        key.transition = Math.max(0,time(start+key.transition)-key.at);
+        previous = key.at;
+      }
+    }
+    for (const actor of scene.objects) for (const link of actor.attachments || []) {
+      link.from = time(link.from);
+      link.to = time(link.to);
+    }
+    for (const caption of scene.captions) {
+      caption.start = time(caption.start);
+      caption.end = time(caption.end);
+    }
+  };
+  shortShot(opening,.85);
+  shortShot(followup,.76);
+
+  const actual = cmp33(pair);
+  const asserted = ['>','<','='].includes(episode.errorCard.studentAnswer) && episode.errorCard.studentAnswer !== actual
+    ? episode.errorCard.studentAnswer : actual==='>'?'<':'>';
+  debate.claim = demonstration
+    ? (numerator ? 'У меня три кусочка, у тебя два. Почему моя порция меньше?' : 'Восемь больше четырёх. Почему тогда восьмушка меньше четверти?')
+    : 'Думаю, что '+pair[0].join('/')+' '+asserted+' '+pair[1].join('/')+'. '+line;
+  debate.counterQuestion = challenge;
+}
+
 function routeEpisode33(pair,answer,strategy,confidence,selected,style=null){let meta=DATA.strategies[strategy]||DATA.strategies.uncertain;let e=fractionVariant(pair,answer,meta.title,style,selected);e.errorCard.diagnosis=meta.title+'; '+meta.description;e.errorCard.diagnosisStatus='hypothesis';let [a,b]=pair,z=crossPair(pair),sc=e.beats[0].scene;
 sc.title='Спор за последнюю пиццу';sc.captions[0].text='Пик, у нас осталось две порции!';sc.captions[1].text='Сначала решим, кому какая.';sc.captions[2].text='Мрр! Я выбираю по числу кусочков!';sc.captions[3].text='А размер кусочков? Проверим!';if(strategy==='denominator'){sc.captions[2].text='Чем больше число долей, тем лучше!';sc.captions[3].text='Разрежем одинаковые пиццы и сравним.'}if(strategy==='foundation'){sc.captions[2].text='А что вообще значит эта дробь?';sc.captions[3].text='Разделим целую пиццу на равные части.'}if(strategy==='equivalence'){sc.captions[2].text='Разрезали иначе — порция изменилась?';sc.captions[3].text='Проверим, изменилось ли количество еды.'}if(strategy==='uncertain'){sc.captions[2].text='Хочу выбрать порцию. Как их сравнить?';sc.captions[3].text='Пусть опыт решит наш спор.'}
 let f=e.beats.find(x=>x.type==='fraction');f.hint=meta.description;f.prompt=`Сначала предскажи, затем проверь ${text33(pair)} от одинаковых целых.`;if(strategy==='foundation'||strategy==='denominator'||strategy==='equivalence'){let p= strategy==='foundation'?{prompt:'Пик режет целую пиццу на 6 равных частей и берёт две. Как записать его порцию?',options:['6/2','2/6','2/2'],correct:1,hint:'Внизу — число всех равных частей; вверху — число взятых.',success:'Две из шести равных частей — 2/6.'}:strategy==='denominator'?{prompt:'Две одинаковые пиццы. Одну делят на 3 равных части, другую на 7. Где одна доля больше?',options:['В пицце на 7 частей','В пицце на 3 части','Они равны'],correct:1,hint:'При делении одного и того же целого на большее число равных частей каждая часть меньше.',success:'Одна треть больше одной седьмой.'}:{prompt:'Пиццу разделили на 4 части, а затем каждую часть ещё пополам. Изменилось ли количество пиццы в выбранных двух четвертях?',options:['Да, стало меньше','Да, стало больше','Нет, две четверти стали четырьмя восьмыми'],correct:2,hint:'Разрез не добавляет и не убирает пиццу.',success:'Одинаковая порция может иметь разные записи.'};e.beats.splice(1,0,{type:'choice',id:'f_pre_'+strategy,title:'Маленький опыт',...p});}
-let d=e.beats.find(x=>x.type==='debate');d.claim=`Мрр! ${d.claim.replace(/^Мрр!\s*/, '')}`;d.hint=meta.description;d.counterQuestion=strategy==='denominator'?'Если долей больше, каждая больше или меньше? Как это влияет на всю порцию?':strategy==='foundation'?'Сколько равных частей во всём целом и сколько мы взяли?':'Как точно сравнить порции, не глядя только на число кусочков?';if(style)applyDirection(e,style);validateEpisode(e);return e;}
+let d=e.beats.find(x=>x.type==='debate');d.claim=`Мрр! ${d.claim.replace(/^Мрр!\s*/, '')}`;d.hint=meta.description;d.counterQuestion=strategy==='denominator'?'Если долей больше, каждая больше или меньше? Как это влияет на всю порцию?':strategy==='foundation'?'Сколько равных частей во всём целом и сколько мы взяли?':'Как точно сравнить порции, не глядя только на число кусочков?';if(style)applyDirection(e,style);if(strategy==='numerator'||strategy==='denominator')directPizzeria33(e,strategy,pair,style);validateEpisode(e);return e;}
 let variantIndex33=0, diagnosisRun33=0, skillPass33=0, reviewMode33=null;const STORE33='mirror_learning_history_33';let hist33=[];try{let raw=localStorage.getItem(STORE33);let val=JSON.parse(raw||'[]');if(Array.isArray(val))hist33=val.slice(-100)}catch{};const serverHistory33=false;function persist33(){try{localStorage.setItem(STORE33,JSON.stringify(hist33))}catch{$('topic').textContent='Не удалось сохранить результат в браузере'}}function saveHist33(entry){if(previewOnly||document.body.classList.contains('developer'))return;hist33.push(entry);hist33=hist33.slice(-100);persist33()}
 function showDiagnosis(){resetStep();activeCard=null;const probes=[];let m=mechanic33(episode);if(!m){stopMic();serial++;player.pause();speechCancel();running=false;eligible=false;diagnosticActive=true;$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('task').replaceChildren(el('h3','Нет проверенного диагностического модуля'),el('p','Эту импортированную серию можно просмотреть в Studio. Автоматически подтверждать навык нельзя.'));return}stopMic();serial++;diagnosisRun33++;let stamp=diagnosisRun33;player.pause();speechCancel();running=false;eligible=false;cardResult=null;diagnosticResult=null;diagnosticActive=true;reviewMode33=null;$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('progress').style.width='0%';$('now').textContent='Сначала реши задачу';$('cardState').textContent='Диагностика';let root=$('task');root.replaceChildren();let original=copy(episode),pair,z;if(m==='fraction'){try{pair=fractionPair(original);z=crossPair(pair)}catch(e){root.append(el('h3','Задание не поддерживается'),el('p',e.message));return}}
 const question=m==='fraction'?`Какая дробь больше: ${text33(pair)}?` : m==='race'?'При одинаковой постоянной результирующей силе какая тележка разгоняется быстрее: 3 кг или 6 кг?':'Какой год Ледового побоища? Это то же событие, что Невская битва?';let labels=m==='fraction'?[`${pair[0].join('/')} больше`,`${pair[1].join('/')} больше`,'Равны','Не знаю']:m==='race'?['Тележка 6 кг','Тележка 3 кг','Одинаковое ускорение','Не знаю']:['1240 год, одно событие','1242 год, разные события','1242 год, одно событие','Не знаю'];let correct=m==='fraction'?(z.relation==='>'?0:z.relation==='<'?1:2):1;let chosen=null;let options=el('div',undefined,'opts');root.append(el('h3',question),el('p','Выбери один ответ и нажми «Проверить ответ». Если сомневаешься, выбери «Не знаю».','muted'),options);labels.forEach((v,i)=>options.append(btn(v,()=>{chosen=i;[...options.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(i===j)))})));let reason=el('textarea');reason.placeholder='Объяснение по желанию. Например, «Я сравнил размеры частей…»';reason.maxLength=1200;reason.setAttribute('aria-label','Объяснение ответа');root.append(reason);micField(reason,root);
