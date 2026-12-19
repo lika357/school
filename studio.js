@@ -80,9 +80,10 @@ if(b.type==='debate'){
  dialogTurns=[];
  controls.classList.add('pik-chat');
  const thread=el('div',undefined,'pik-thread');
- thread.setAttribute('role','log');
- thread.setAttribute('aria-label','Переписка с Пиком');
- function message(speaker,text){
+ const messages=el('div',undefined,'pik-replies');
+ messages.setAttribute('role','log');
+ messages.setAttribute('aria-label','Ответы ученика и Пика');
+ function message(speaker,text,target=messages){
   const row=el('div',undefined,'pik-message '+(speaker==='pik'?'from-pik':'from-student'));
   const bubble=el('div',undefined,'pik-bubble');
   bubble.append(el('strong',speaker==='pik'?'Пик':'Ты'),el('p',text));
@@ -93,7 +94,8 @@ if(b.type==='debate'){
    row.append(avatar);
   }
   row.append(bubble);
-  thread.append(row);
+  target.append(row);
+  if(target===messages)messages.scrollTop=messages.scrollHeight;
  }
  const cat=(line,verdictValue,reason)=>reaction({
   speaker:'pik',line:line.slice(0,240),verdict:verdictValue,
@@ -158,6 +160,7 @@ if(b.type==='debate'){
   complete(summary,mode);
   helpRow.remove();
   root.prepend(thread);
+  messages.scrollTop=messages.scrollHeight;
  }
  function checkSelected(){
   const answer=input.value;
@@ -246,8 +249,8 @@ if(b.type==='debate'){
  micField(input,actions);
  actions.append(send);
  composer.append(input,actions,status,choices);
- message('pik',b.claim);
- thread.append(helpRow);
+ message('pik',b.claim,thread);
+ thread.append(helpRow,messages);
  controls.append(thread,composer);
  const dev=el('details',undefined,'dev-only');
  const manual=el('textarea');

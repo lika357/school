@@ -125,7 +125,10 @@ body #task .pik-choices .opts{margin:6px 0}
 [data-theme=dark] body #task .from-student .pik-bubble{background:#245541}
 [data-theme=dark] body #task .pik-bubble strong{color:#a7f5bf}
 [data-theme=dark] body #task .pik-message img{background:#25543d;border-color:#4d765f}
-@media(max-width:480px){body #task .pik-actions .primary{margin-inline-start:0}body #task .pik-actions button{font-size:.88rem}}</style>
+@media(max-width:480px){body #task .pik-actions .primary{margin-inline-start:0}body #task .pik-actions button{font-size:.88rem}}
+
+body #task .pik-replies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:min(38vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+body #task .pik-replies:empty{display:none}</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('mirror-theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}</script></head>
 <body><header><a href="index.html" class="brand"><img src="pik.svg" width="40" alt="">MIRROR</a><span id="topic"></span><button id="switchTheme" type="button" aria-label="Переключить тему">◐</button><button id="expand">На весь экран</button><a href="index.html#student" id="exit">Выйти</a><button id="modeToggle" type="button">Редактор</button><span class="pill dev-only" id="apiState">Автономный режим</span></header><main><div id="steps"></div><div class="top"><label for="episodeSelect">Готовая серия</label><select id="episodeSelect" style="width:auto;flex:1"></select><button id="start" class="primary">Начать с вопроса</button><button id="history33">Мои открытия</button><button class="dev-only" id="existingCard">Уже есть карточка ошибки</button><button class="dev-only" id="export">Скачать JSON</button><label class="muted dev-only">Импорт JSON <input type="file" id="file" accept=".json,application/json" style="max-width:220px"></label></div><div class="settings"><label><input type="checkbox" id="voice" checked> Голоса героев</label><label><input type="checkbox" id="effects" checked> Звуки</label><label><input type="checkbox" id="quietCamera"> Спокойная камера</label><label class="dev-only">Аудиопакет JSON <input type="file" id="voicePack" accept=".json,application/json"></label></div><div class="layout"><aside class="panel dev-only"><h2 id="title"></h2><p class="muted" id="goal"></p><div class="evidence"><strong id="cardState">Карточка открыта</strong><p id="errorInfo" class="muted"></p></div><div class="bar"><div id="progress"></div></div><div class="list" id="beats"></div><div class="inline"><button id="up">↑</button><button id="down">↓</button><button id="delete">Удалить</button></div><p class="muted">Монтаж: выбери блок, перемести, отредактируй или добавь из библиотеки. Ученик начинает с диагностического вопроса; боковой список предназначен для редактора.</p><div id="notice" role="status" class="muted"></div></aside><section class="panel"><h2 id="now">Просмотр</h2><div class="stage" id="stage"><svg id="screen" viewBox="0 0 960 540" aria-label="Сцена MIRROR"></svg><div class="caption" id="caption"></div></div><div class="controls" id="controls"><button id="rewind" aria-label="С начала сцены">↺ С начала</button><button id="play" aria-label="Смотреть">▶</button><button id="pause">Пауза</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка"><span id="time" class="muted">0:00</span><button class="dev-only" id="next">Следующий блок</button></div><div class="task" id="task" hidden></div><div class="muted dev-only" id="notes"></div><details class="lab dev-only" id="editorDetails"><summary>Конструктор и GigaChat</summary><div class="editor"><div class="split"><div><label>Блок библиотеки</label><select id="library"></select><button id="insert" style="margin-top:7px">Добавить после выбранного</button></div><div><label>Тема новой серии</label><input id="newTopic" value="Тайна двух дат"><label>Класс</label><input id="newGrade" value="6"></div></div><label>ID карточки ошибки (без имени)</label><input id="errorId" value="new_error_01"><label>Исходное задание</label><textarea id="originalTask" placeholder="Задание, где ученик ошибся"></textarea><label>Ответ ученика (без личных данных)</label><textarea id="studentAnswer"></textarea><label>Проверенный эталон ответа</label><textarea id="expectedAnswer"></textarea><label>Проверенные материалы и учебная цель (для новой генерации)</label><textarea id="materials" placeholder="Факты, источники, цель, ожидаемые доказательства"></textarea><div class="inline"><button id="variantCard">Собрать вариацию дробей из карточки</button><button id="planPrompt">Промпт плана</button><button id="episodePrompt">Промпт всей персональной серии</button><button id="blockPrompt">Промпт блока</button><button id="sendPrompt">GigaChat: запрос</button></div><label>Промпт / результат API</label><textarea id="prompt" class="json" aria-label="Промпт GigaChat"></textarea><div class="inline"><button id="copyPrompt">Копировать промпт</button><button id="useResponse">Перенести JSON ответа в редактор</button></div><label>JSON выбранного блока / нового блока</label><textarea id="edit" class="json" spellcheck="false"></textarea><div class="inline"><button id="apply" class="primary">Проверить и заменить блок</button><button id="add">Проверить и добавить блок</button></div><details><summary>JSON всего эпизода и метаданные</summary><textarea id="full" class="json" spellcheck="false"></textarea><button id="applyFull">Проверить и загрузить эпизод</button></details><p class="muted">Импортируется только JSON. Код не исполняется. Новые факты и сценарии требуют проверки преподавателя. Режим редактирования не публикует ничего в существующий сайт.</p></div></details></section></div></main><script>// Set this only after provisioning the authenticated HTTPS gateway.
 const gateway=''
@@ -530,9 +533,10 @@ if(b.type==='debate'){
  dialogTurns=[];
  controls.classList.add('pik-chat');
  const thread=el('div',undefined,'pik-thread');
- thread.setAttribute('role','log');
- thread.setAttribute('aria-label','Переписка с Пиком');
- function message(speaker,text){
+ const messages=el('div',undefined,'pik-replies');
+ messages.setAttribute('role','log');
+ messages.setAttribute('aria-label','Ответы ученика и Пика');
+ function message(speaker,text,target=messages){
   const row=el('div',undefined,'pik-message '+(speaker==='pik'?'from-pik':'from-student'));
   const bubble=el('div',undefined,'pik-bubble');
   bubble.append(el('strong',speaker==='pik'?'Пик':'Ты'),el('p',text));
@@ -543,7 +547,8 @@ if(b.type==='debate'){
    row.append(avatar);
   }
   row.append(bubble);
-  thread.append(row);
+  target.append(row);
+  if(target===messages)messages.scrollTop=messages.scrollHeight;
  }
  const cat=(line,verdictValue,reason)=>reaction({
   speaker:'pik',line:line.slice(0,240),verdict:verdictValue,
@@ -608,6 +613,7 @@ if(b.type==='debate'){
   complete(summary,mode);
   helpRow.remove();
   root.prepend(thread);
+  messages.scrollTop=messages.scrollHeight;
  }
  function checkSelected(){
   const answer=input.value;
@@ -696,8 +702,8 @@ if(b.type==='debate'){
  micField(input,actions);
  actions.append(send);
  composer.append(input,actions,status,choices);
- message('pik',b.claim);
- thread.append(helpRow);
+ message('pik',b.claim,thread);
+ thread.append(helpRow,messages);
  controls.append(thread,composer);
  const dev=el('details',undefined,'dev-only');
  const manual=el('textarea');

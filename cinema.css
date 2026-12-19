@@ -115,3 +115,6 @@ body #task .pik-choices .opts{margin:6px 0}
 [data-theme=dark] body #task .pik-bubble strong{color:#a7f5bf}
 [data-theme=dark] body #task .pik-message img{background:#25543d;border-color:#4d765f}
 @media(max-width:480px){body #task .pik-actions .primary{margin-inline-start:0}body #task .pik-actions button{font-size:.88rem}}
+
+body #task .pik-replies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:min(38vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+body #task .pik-replies:empty{display:none}
