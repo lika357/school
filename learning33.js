@@ -37,8 +37,8 @@ function directPizzeria33(episode, strategy, pair, styled) {
   opening.captions[3].text = finalLine;
   if (demonstration) openingBeat.id = opening.id = numerator ? 'f01_numerator' : 'f01_denominator';
   const pik = opening.actors.find(actor => actor.character === 'pik');
-  pik.track.find(key => key.at === 7400).emotion = numerator ? 'confident' : 'skeptic';
   pik.track.forEach(key => { key.mouth = 'auto'; });
+  pik.track.find(key => key.at === 7400).emotion = numerator ? 'confident' : 'skeptic';
   const surprise = pik.track.find(key => key.at === 10400);
   surprise.emotion = 'surprise';
   surprise.pose = numerator ? 'shock' : 'crouch';
@@ -76,7 +76,7 @@ function directPizzeria33(episode, strategy, pair, styled) {
   const asserted = ['>','<','='].includes(episode.errorCard.studentAnswer) && episode.errorCard.studentAnswer !== actual
     ? episode.errorCard.studentAnswer : actual==='>'?'<':'>';
   debate.claim = demonstration
-    ? (numerator ? 'У меня три кусочка, у тебя два. Почему моя порция меньше?' : 'Восемь больше четырёх. Почему тогда восьмушка меньше четверти?')
+    ? (numerator ? 'У меня три кусочка, у тебя два. Я всё равно ставлю на три восьмых. Переубедишь меня?' : 'Восемь больше четырёх. Значит, восьмые крупнее четвертей. Чем докажешь обратное?')
     : 'Думаю, что '+pair[0].join('/')+' '+asserted+' '+pair[1].join('/')+'. '+line;
   debate.counterQuestion = challenge;
 }
