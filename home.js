@@ -139,7 +139,16 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
  $('preview').hidden=false
  $('teacher-confirm').hidden=false
  teacherStep('preview')
- }catch(e){status.textContent=e.name==='TimeoutError'?'GigaChat не ответил вовремя.':e.message}
+ }catch(e){
+  const connection=e instanceof TypeError||e.name==='TimeoutError'||e.name==='AbortError';
+  status.textContent=connection?'Не удалось подключиться к серверу генерации.':e.message;
+  if(connection&&!local){
+   const link=document.createElement('a');
+   link.href='http://127.0.0.1:4184/index.html#teacher';
+   link.textContent='Открыть генерацию на этом компьютере';
+   status.append(document.createElement('br'),link);
+  }
+ }
  finally{button.disabled=false}
  return
  }
@@ -182,7 +191,7 @@ function displaySharedPractice(){
  const prefix='#practice-link='
  if(!location.hash.startsWith(prefix))return
  document.querySelectorAll('.view').forEach(section=>section.classList.toggle('active',section.id==='practice-link'))
- $('practice-answer').value=''
+
  $('practice-result').textContent=''
  try{
  const task=JSON.parse(decodeURIComponent(location.hash.slice(prefix.length)))
@@ -191,7 +200,7 @@ function displaySharedPractice(){
  $('practice-question').textContent=task.question
  $('practice-check').disabled=false
  $('practice-check').onclick=()=>{
- if(!$('practice-answer').value.trim()){$('practice-result').textContent='Сначала напишите свой ответ.';return}
+
  $('practice-result').textContent='Ответ для самопроверки: '+task.answer+' '+task.explanation
  }
  }catch{
