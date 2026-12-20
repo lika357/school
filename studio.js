@@ -262,8 +262,8 @@ if(b.type==='debate'){
  const status=el('p','','muted');
  status.setAttribute('role','status');
  let busy=false;
- const choices=el('details',undefined,'pik-choices');
- choices.append(el('summary','Выбрать готовый ответ'));
+ const choices=el('div',undefined,'pik-choices');
+ choices.append(el('strong','Выбери, что ответить Пику'));
  const choiceList=el('div',undefined,'opts');
  const replies=b.proofOptions.map((value,i)=>{
   const reply=btn(value,()=>sendReply(i));
@@ -316,15 +316,13 @@ if(b.type==='debate'){
   if(ordinal){
    const number=/^\d$/u.test(ordinal)?Number(ordinal)-1:ordinals.findIndex(words=>words.includes(ordinal));
    if(number>=0&&number<replies.length){sendReply(number);return;}
-   choices.open=true;
-   status.textContent='Назови номер одного из вариантов ниже.';
+   status.textContent='Назови номер одного из вариантов выше.';
    return;
   }
   const selected=b.proofOptions.findIndex(option=>normalize(option)===normalized);
   if(selected>=0){sendReply(selected);return}
   if(!api){
-   choices.open=true;
-   status.textContent='Пик сейчас не может проверить свободный ответ. Выбери вариант ниже или продиктуй его номер.';
+   status.textContent='Пик сейчас не может проверить свободный ответ. Выбери вариант выше.';
    return;
   }
   const s=serial;
@@ -355,8 +353,7 @@ if(b.type==='debate'){
    else if(full.nextQuestion&&full.nextQuestion!==reply.line)message('pik',full.nextQuestion);
   }catch{
    if(s!==serial)return;
-   choices.open=true;
-   status.textContent='Пик сейчас не может проверить свободный ответ. Можно выбрать готовый ответ ниже.';
+   status.textContent='Пик сейчас не может проверить свободный ответ. Можно выбрать вариант выше.';
    input.value=answer;
   }finally{
    busy=false;
@@ -370,10 +367,13 @@ if(b.type==='debate'){
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendArgument()}
  });
  const free=el('div',undefined,'pik-free');
- micField(input,actions,{beforeStart:()=>{player.pause();speechCancel()}});
- actions.append(send);
- free.append(el('strong','Ответь голосом или текстом'),input,actions,status);
- composer.append(free,choices);
+ composer.append(choices);
+ if(api){
+  micField(input,actions,{beforeStart:()=>{player.pause();speechCancel()}});
+  actions.append(send);
+  free.append(el('strong','Или ответь своими словами'),input,actions,status);
+  composer.append(free);
+ }
  message('pik',b.claim,thread);
  thread.append(helpRow,messages);
  controls.append(thread,composer);

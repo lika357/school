@@ -111,8 +111,8 @@ body #task .pik-composer p:empty,body #task .pik-actions small:empty{display:non
 body #task .pik-choices .opts{display:grid;grid-template-columns:1fr;margin:8px 0 0}
 body #task .pik-choices button{display:flex;align-items:baseline;gap:8px;text-align:left;overflow-wrap:anywhere}
 body #task .pik-reply-number{flex:none;color:var(--sub);font-variant-numeric:tabular-nums}
-body #task .pik-choices{border-top:1px solid var(--line);padding-top:9px}
-body #task .pik-choices summary{cursor:pointer;padding:8px 0;font-weight:650}
+body #task .pik-free{border-top:1px solid var(--line);padding-top:12px}
+body #task .pik-choices button{min-height:48px;line-height:1.35}
 body #task .pik-free textarea{margin-top:8px}
 [data-theme=dark] body #task .pik-bubble,[data-theme=dark] body #task .pik-hint{background:#1d4434;color:#ecfff4;border-color:#4a745e}
 [data-theme=dark] body #task .from-student .pik-bubble{background:#245541}
@@ -122,3 +122,10 @@ body #task .pik-free textarea{margin-top:8px}
 
 body #task .pik-replies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:min(38vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 body #task .pik-replies:empty{display:none}
+
+body #task .lesson-choices{display:grid;min-inline-size:0;gap:8px;margin:14px 0;padding:0;border:0}
+body #task .lesson-choices legend{margin-bottom:8px;padding:0;font-weight:650}
+body #task .lesson-choice{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:10px;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--bg);cursor:pointer;line-height:1.35;overflow-wrap:anywhere}
+body #task .lesson-choice input{width:18px;height:18px;margin:0;padding:0;accent-color:#168553}
+body #task .lesson-choice:has(:checked){border-color:#168553;outline:1px solid #168553;background:var(--soft)}
+body #task .lesson-choice:has(:focus-visible){outline:2px solid #d59845;outline-offset:2px}

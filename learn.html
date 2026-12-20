@@ -122,8 +122,8 @@ body #task .pik-composer p:empty,body #task .pik-actions small:empty{display:non
 body #task .pik-choices .opts{display:grid;grid-template-columns:1fr;margin:8px 0 0}
 body #task .pik-choices button{display:flex;align-items:baseline;gap:8px;text-align:left;overflow-wrap:anywhere}
 body #task .pik-reply-number{flex:none;color:var(--sub);font-variant-numeric:tabular-nums}
-body #task .pik-choices{border-top:1px solid var(--line);padding-top:9px}
-body #task .pik-choices summary{cursor:pointer;padding:8px 0;font-weight:650}
+body #task .pik-free{border-top:1px solid var(--line);padding-top:12px}
+body #task .pik-choices button{min-height:48px;line-height:1.35}
 body #task .pik-free textarea{margin-top:8px}
 [data-theme=dark] body #task .pik-bubble,[data-theme=dark] body #task .pik-hint{background:#1d4434;color:#ecfff4;border-color:#4a745e}
 [data-theme=dark] body #task .from-student .pik-bubble{background:#245541}
@@ -132,7 +132,14 @@ body #task .pik-free textarea{margin-top:8px}
 @media(max-width:480px){body #task .pik-actions .primary{margin-inline-start:0}body #task .pik-actions button{font-size:.88rem}}
 
 body #task .pik-replies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:min(38vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-body #task .pik-replies:empty{display:none}</style><style>.voice-widget {
+body #task .pik-replies:empty{display:none}
+
+body #task .lesson-choices{display:grid;min-inline-size:0;gap:8px;margin:14px 0;padding:0;border:0}
+body #task .lesson-choices legend{margin-bottom:8px;padding:0;font-weight:650}
+body #task .lesson-choice{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:10px;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--bg);cursor:pointer;line-height:1.35;overflow-wrap:anywhere}
+body #task .lesson-choice input{width:18px;height:18px;margin:0;padding:0;accent-color:#168553}
+body #task .lesson-choice:has(:checked){border-color:#168553;outline:1px solid #168553;background:var(--soft)}
+body #task .lesson-choice:has(:focus-visible){outline:2px solid #d59845;outline-offset:2px}</style><style>.voice-widget {
   --voice-bg: #f0f8f2;
   --voice-line: #b8d7c3;
   --voice-ink: #143427;
@@ -1311,8 +1318,8 @@ if(b.type==='debate'){
  const status=el('p','','muted');
  status.setAttribute('role','status');
  let busy=false;
- const choices=el('details',undefined,'pik-choices');
- choices.append(el('summary','Выбрать готовый ответ'));
+ const choices=el('div',undefined,'pik-choices');
+ choices.append(el('strong','Выбери, что ответить Пику'));
  const choiceList=el('div',undefined,'opts');
  const replies=b.proofOptions.map((value,i)=>{
   const reply=btn(value,()=>sendReply(i));
@@ -1365,15 +1372,13 @@ if(b.type==='debate'){
   if(ordinal){
    const number=/^\d$/u.test(ordinal)?Number(ordinal)-1:ordinals.findIndex(words=>words.includes(ordinal));
    if(number>=0&&number<replies.length){sendReply(number);return;}
-   choices.open=true;
-   status.textContent='Назови номер одного из вариантов ниже.';
+   status.textContent='Назови номер одного из вариантов выше.';
    return;
   }
   const selected=b.proofOptions.findIndex(option=>normalize(option)===normalized);
   if(selected>=0){sendReply(selected);return}
   if(!api){
-   choices.open=true;
-   status.textContent='Пик сейчас не может проверить свободный ответ. Выбери вариант ниже или продиктуй его номер.';
+   status.textContent='Пик сейчас не может проверить свободный ответ. Выбери вариант выше.';
    return;
   }
   const s=serial;
@@ -1404,8 +1409,7 @@ if(b.type==='debate'){
    else if(full.nextQuestion&&full.nextQuestion!==reply.line)message('pik',full.nextQuestion);
   }catch{
    if(s!==serial)return;
-   choices.open=true;
-   status.textContent='Пик сейчас не может проверить свободный ответ. Можно выбрать готовый ответ ниже.';
+   status.textContent='Пик сейчас не может проверить свободный ответ. Можно выбрать вариант выше.';
    input.value=answer;
   }finally{
    busy=false;
@@ -1419,10 +1423,13 @@ if(b.type==='debate'){
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendArgument()}
  });
  const free=el('div',undefined,'pik-free');
- micField(input,actions,{beforeStart:()=>{player.pause();speechCancel()}});
- actions.append(send);
- free.append(el('strong','Ответь голосом или текстом'),input,actions,status);
- composer.append(free,choices);
+ composer.append(choices);
+ if(api){
+  micField(input,actions,{beforeStart:()=>{player.pause();speechCancel()}});
+  actions.append(send);
+  free.append(el('strong','Или ответь своими словами'),input,actions,status);
+  composer.append(free);
+ }
  message('pik',b.claim,thread);
  thread.append(helpRow,messages);
  controls.append(thread,composer);
@@ -1648,9 +1655,9 @@ function openGeneratedLesson(data){
   const id='generated_scene_'+number;
   const hasProp=allowedProps.includes(draft.prop);
   const objects=hasProp?[{
-   id:'clue',asset:draft.prop,layer:'front',track:[
-    {at:0,transition:0,x:435,y:359,scale:.39,rotation:0,opacity:number===0?.45:1},
-    {at:captions[1].start,transition:370,x:595,y:346,scale:.54,rotation:number===1?-6:0,opacity:1}
+   id:'clue',asset:draft.prop,layer:'behind',track:[
+    {at:0,transition:0,x:370,y:405,scale:.39,rotation:0,opacity:number===0?.65:1},
+    {at:captions[1].start,transition:370,x:595,y:405,scale:.54,rotation:number===1?-6:0,opacity:1}
    ]
   }]:[];
   const cameraFor=entry=>entry.camera==='wide'?'wide':entry.camera==='detail'&&hasProp?'evidence':cameras[entry.speaker];
@@ -1747,13 +1754,16 @@ function openGeneratedLesson(data){
   showGenerated('generated_scene_0',true);
  }
  function generatedChoice(root,question,initial){
-  const label=el('label','Твой ответ');
-  const select=el('select');
-  select.setAttribute('aria-label','Выбери ответ');
-  select.append(opt('','Выбери ответ'));
-  question.options.forEach((value,i)=>select.append(opt(String(i),value)));
-  select.append(opt('unsure','Не знаю'));
-  label.append(select);
+  const choices=el('fieldset',undefined,'lesson-choices');
+  choices.append(el('legend','Твой ответ'));
+  [...question.options,'Не знаю'].forEach((value,i)=>{
+   const card=el('label',undefined,'lesson-choice');
+   const radio=el('input');
+   Object.assign(radio,{type:'radio',name:'lesson-answer',value:i===question.options.length?'unsure':String(i)});
+   card.append(radio,el('span',value));
+   choices.append(card);
+  });
+  root.append(choices);
   const output=el('p','','feedback');
   output.setAttribute('role','status');
   const buttons=el('div',undefined,'inline');
@@ -1770,10 +1780,27 @@ function openGeneratedLesson(data){
    root.append(details);
   }
   const check=btn('Проверить',()=>{
-   if(!select.value){output.textContent='Выбери вариант ответа.';select.focus();return;}
-   if(select.value==='unsure'){
-    if(initial)logs.push({id:'generated_prediction',mode:'prediction',detail:'Не знаю'});
-    if(initial||fastTrack)void playPersonalStory(null,'',check);
+   const selected=choices.querySelector('input:checked');
+   if(!selected){output.textContent='Выбери вариант ответа.';choices.querySelector('input').focus();return;}
+   if(initial){
+    const choice=selected.value==='unsure'?null:Number(selected.value);
+    const correct=choice===question.correct;
+    const explanation=argument.value.trim();
+    logs.push({id:'generated_prediction',mode:'prediction',detail:choice===null?'Не знаю':question.options[choice]});
+    output.className='feedback verdict '+(correct?'correct':choice===null?'uncertain':'incorrect');
+    output.textContent=correct?'Верно! '+draft.explanation:
+     choice===null?'Разберём вопрос вместе с Пиком.':'Пока неверно. Пик покажет, где твоя догадка расходится с результатом.';
+    choices.disabled=true;
+    const next=btn(correct?'К следующему вопросу':'Посмотреть разбор',()=>{
+     if(correct){fastTrack=true;showGenerated('generated_review');}
+     else void playPersonalStory(choice,explanation,next);
+    },true);
+    buttons.replaceChildren(next);
+    next.focus();
+    return;
+   }
+   if(selected.value==='unsure'){
+    if(fastTrack)void playPersonalStory(null,'',check);
     else{
      helpText.hidden=false;
      output.className='feedback';
@@ -1782,18 +1809,11 @@ function openGeneratedLesson(data){
     }
     return;
    }
-   if(initial){
-    const choice=Number(select.value);
-    logs.push({id:'generated_prediction',mode:'prediction',detail:question.options[choice]});
-    if(choice===question.correct){fastTrack=true;showGenerated('generated_review');}
-    else void playPersonalStory(choice,argument.value.trim(),check);
-    return;
-   }
-   const correct=Number(select.value)===question.correct;
+   const correct=Number(selected.value)===question.correct;
    output.className='feedback verdict '+(correct?'correct':'incorrect');
    output.textContent=correct?question.explanation:'Попробуй другой вариант. '+question.hint;
    if(correct){
-    select.disabled=true;
+    choices.disabled=true;
     buttons.replaceChildren(fastTrack?btn('Завершить урок',finish,true):btn('Посмотреть финал',advance,true));
     reaction({speaker:'lea',line:short(question.explanation,230),verdict:'accepted',camera:'right',emotion:'realize',reason:'Самостоятельная проверка'});
    }else{
@@ -1809,7 +1829,7 @@ function openGeneratedLesson(data){
    if(!helpText.hidden)reaction({speaker:'lea',line:short(helpText.textContent,230),verdict:'partial',camera:'right',emotion:'focus',reason:'Подсказка'});
   }),helpText);
   buttons.append(check);
-  root.append(label,output,buttons);
+  root.append(output,buttons);
  }
 
  task=b=>{
