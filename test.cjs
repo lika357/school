@@ -56,7 +56,7 @@ try{
  await p.locator('#play').click();await p.waitForTimeout(480)
  console.log('Audio + rewind + pause OK')
  await p.screenshot({path:'../film.png'})
- await scene();await p.screenshot({path:'../experiment.png'});assert.equal(await p.locator('#task select[aria-label="Прогноз долей"]').count(),0);await click('Сравнить доли');assert((await p.locator('#task .feedback').innerText()).includes('Справа больше'));await click('Продолжить');await scene()
+ await scene();await p.screenshot({path:'../experiment.png'});const pizzaChoice=p.getByRole('combobox',{name:'Где пиццы больше?'});await pizzaChoice.selectOption('left');await click('Сравнить доли');assert(!(await p.locator('#task .feedback').innerText()).includes('Справа больше'));await pizzaChoice.selectOption('right');await click('Сравнить доли');assert((await p.locator('#task .feedback').innerText()).includes('Справа больше'));await click('Продолжить');await scene()
  await p.screenshot({path:'../argument.png'});await p.locator('#task textarea').first().fill('У меня есть доказательство');await click('Отправить аргумент')
  assert((await p.locator('#task .pik-thread').innerText()).includes('Спасибо за аргумент!'))
  await p.locator('#task').getByRole('button',{name:/Привести к общему знаменателю/}).click();await click('Проверить выбранное доказательство');await click('Продолжить')

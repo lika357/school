@@ -118,3 +118,11 @@ body #task .pik-choices .opts{margin:6px 0}
 
 body #task .pik-replies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:min(38vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 body #task .pik-replies:empty{display:none}
+
+body .voice-meter{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:4px 9px;border-radius:20px;background:#ffe8e6;color:#85251d;font-weight:700;font-variant-numeric:tabular-nums}
+body .voice-meter[hidden],body .voice-cancel[hidden],body .voice-status:empty{display:none!important}
+body .voice-pulse{width:9px;height:9px;border-radius:50%;background:#c33030;animation:recording-pulse 1.15s ease-in-out infinite alternate}
+body .voice-status{display:block;color:var(--sub);font-size:.85rem}
+body button[aria-pressed=true][aria-label="Остановить диктовку"]{background:#ffe5e2!important;border-color:#e6877d!important;color:#812619!important}
+@keyframes recording-pulse{to{opacity:.42;transform:scale(.75)}}
+@media(prefers-reduced-motion:reduce){body .voice-pulse{animation:none}}

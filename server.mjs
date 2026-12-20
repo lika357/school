@@ -1,7 +1,9 @@
 import {createServer} from 'node:http'
-import {readFileSync} from 'node:fs'
+import {readFileSync,existsSync} from 'node:fs'
+import {spawn} from 'node:child_process'
+import {join} from 'node:path'
 import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto'
-import {pathToFileURL} from 'node:url'
+import {pathToFileURL,fileURLToPath} from 'node:url'
 import './pik-defense.js'
 import './generated-contract.js'
 const env=process.env,prod=env.NODE_ENV==='production',port=Number(env.PORT||4173)
@@ -14,17 +16,19 @@ const filmSchema={type:'object',required:['lines','mood','pace'],properties:{
  lines:{type:'array',minItems:3,maxItems:3,items:chatLine},
  mood:{enum:['curious','playful']},pace:{enum:['brisk','steady']}
 }}
+const adaptationSchema={type:'object',required:['observation','explanation'],properties:{observation:{type:'string',minLength:8,maxLength:145},explanation:{type:'string',minLength:8,maxLength:155}}}
 const replySchema={type:'object',required:['verdict','line'],properties:{
  verdict:{enum:['proved','partial','incorrect']},line:chatLine
 }}
-Object.assign(schemas,{pik_film:filmSchema,pik_reply:replySchema})
+Object.assign(schemas,{pik_film:filmSchema,pik_reply:replySchema,lesson_adapt:adaptationSchema})
 const instructions={
  diagnosis33:'Определи выбор ученика по пояснению. При неясности selection=3. Причина ошибки только гипотеза. Предложи одно короткое уточнение.',
  debate33:'Ты кот Пик. Разбери конкретный довод ученика по фактам и наблюдениям. Индексы фактов с нуля. Возрази одной короткой репликой по существу или признай доказательство. Не принимай простое согласие и угаданный ответ. Не подсказывай итог. Если принял, укажи evidence и correctClaims, nextAction=accept.',
  variant:'Режиссёр урока. Создай короткую завязку Мира, ответ Леи и шутку Пика. Сохрани условия и числа. Не называй ответ. Если в материале пиццы, они одного размера.',
  generation:'Собери черновик учебного сценария MIRROR по формату учителя. Не добавляй неподтверждённых фактов.',
  teacher_lesson:'Собери полный интерактивный урок. Проверь, что правильный индекс указывает на единственный верный ответ. Верни один JSON-объект со всеми полями из задания. Свяжи наблюдение, спор Пика и новую задачу одним принципом.',
- teacher_lesson_review:'Проверь этот учебный JSON. Сохрани структуру и все шесть реплик. Исправь факты, несогласованные индексы correct, слишком общие варианты, спор без ясной ошибки и проверку, которая повторяет исходный вопрос. Для каждого блока убедись, что верным является ровно один ответ. В споре этот ответ должен прямо опровергать утверждение Пика. Верни целиком отредактированный объект, без пояснений вокруг JSON.',
+ teacher_lesson_review:'Проверь этот учебный JSON. Сохрани структуру, все шесть реплик и routes, если они есть. У каждой ветки оставь связь choice с соответствующим неверным ответом prediction. Исправь факты, несогласованные индексы correct, слишком общие варианты, спор без ясной ошибки и проверку, которая повторяет исходный вопрос. Для каждого блока убедись, что верным является ровно один ответ. В споре этот ответ должен прямо опровергать утверждение Пика. Верни целиком отредактированный объект, без пояснений вокруг JSON.',
+ lesson_adapt:'Ты Лея, героиня школьного мультфильма. Даны проверенные учителем ответ и объяснение. Напиши две короткие реплики для ученика, который выбрал ошибочный вариант. observation — что можно конкретно увидеть или сравнить, explanation — как это объясняется. Используй простые слова и один шаг за раз. Не добавляй новых фактов и не цитируй текст ученика. Верни JSON observation и explanation.',
  pik_film:'Три короткие живые реплики кота Пика по порядку трёх подписей кадра. Сначала самоуверенная реплика, затем удивление, затем вопрос о замеченном. Пик говорит о себе в мужском роде. До 54 знаков на реплику. Без цифр, формул и вывода. Пример формата ответа: {"lines":["Я уже выбрал порцию!","Эй, что тут меняется?","А почему так получилось?"],"mood":"curious","pace":"brisk"}. ',
  pik_reply:'Ты кот Пик, считал 3/8 больше 2/4. Проверяй studentArgument о двух одинаковых пиццах: 2/4 = 4/8, поэтому 3/8 < 2/4. Слова «две четверти это четыре восьмых, три одинаковых куска меньше четырёх» являются доказательством. Если verdictOverride=proved, аргумент уже проверен программой, признай ошибку. Если verdictOverride=partial, попроси объяснить почему, без подсказки ответа. Иначе сам оцени, выбери proved, partial или incorrect. В line дай одну дружелюбную реплику Пика. Возражай по существу, задай один конкретный вопрос.'
 }
@@ -99,6 +103,30 @@ function user(req){
  if(!timingSafeEqual(expected,Buffer.from(sig,'hex')))fail(401)
  return [id,role]
 }
+
+const speechRoot=env.MIRROR_SPEECH_RUNTIME||fileURLToPath(new URL('../../mirror-dictation-runtime/',import.meta.url));
+const speechModel=join(speechRoot,'vosk-model-small-ru-0.22');
+const speechEnabled=!prod&&existsSync(join(speechModel,'am','final.mdl'))&&existsSync(join(speechRoot,'packages','vosk'));
+let speakingJob=false;
+function transcribe(pcm){
+ return new Promise((resolve,reject)=>{
+  const child=spawn(env.MIRROR_SPEECH_PYTHON||'python',[fileURLToPath(new URL('./transcribe.py',import.meta.url)),speechModel],{
+   env:{...env,PYTHONPATH:join(speechRoot,'packages')},windowsHide:true,stdio:['pipe','pipe','ignore']
+  });
+  const timer=setTimeout(()=>{child.kill();reject(Error('Speech timeout'));},14000);
+  let result='';
+  child.stdout.on('data',chunk=>{result+=chunk.toString()});
+  child.stdin.on('error',()=>{});
+  child.on('error',error=>{clearTimeout(timer);reject(error)});
+  child.on('close',code=>{
+   clearTimeout(timer);
+   if(code!==0){reject(Error('Speech worker failed'));return}
+   try{resolve(JSON.parse(result).text)}catch(error){reject(error)}
+  });
+  child.stdin.end(pcm);
+ });
+}
+
 const quota=new Map()
 let busy=0
 export const server=createServer(async(req,res)=>{
@@ -117,7 +145,22 @@ export const server=createServer(async(req,res)=>{
  res.setHeader('Content-Type',({js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml'})[name.split('.').pop()]+'; charset=utf-8');return res.end(data)
  }
  const [id,role]=user(req),configured=!!env.GIGACHAT_CREDENTIALS
- if(path==='/api/status'&&req.method==='GET')return send(200,{configured,role})
+ if(path==='/api/status'&&req.method==='GET')return send(200,{configured,role,speech:speechEnabled})
+
+ if(path==='/api/speech'&&req.method==='POST'){
+  if(!speechEnabled)fail(404);
+  if(req.headers.origin!==origin||req.headers['content-type']!=='application/octet-stream')fail(403);
+  if(speakingJob)fail(429);
+  speakingJob=true;
+  try{
+   let size=0;const audio=[];
+   for await(const chunk of req){size+=chunk.length;if(size>1000000)fail(413);audio.push(chunk)}
+   if(size<640||size%2!==0)fail(400);
+   const recognized=await transcribe(Buffer.concat(audio));
+   return send(200,{text:typeof recognized==='string'?recognized.slice(0,1200):''});
+  }finally{speakingJob=false}
+ }
+
  if(!['/api/ask','/api/pik-film','/api/pik-reply'].includes(path)||req.method!=='POST')fail(404)
  if(req.headers.origin!==origin||req.headers['content-type']?.split(';')[0]!=='application/json')fail(403)
  let size=0,chunks=[]
@@ -173,7 +216,7 @@ export const server=createServer(async(req,res)=>{
  if(prompt.length>12000)fail(413)
  let obj
  try{obj=JSON.parse(kind==='variant'?prompt.slice(prompt.lastIndexOf('\n{')+1):prompt)}catch{fail(400)}
- const needed={diagnosis33:['question','studentExplanation','labels'],debate33:['answer','claim','facts'],variant:['errorCard','math']}[kind]
+ const needed={diagnosis33:['question','studentExplanation','labels'],debate33:['answer','claim','facts'],variant:['errorCard','math'],lesson_adapt:['question','selected','answer','facts']}[kind]
  if(!obj||!needed.every(k=>Object.hasOwn(obj,k)))fail(400)
  prompt=JSON.stringify(obj)
  }

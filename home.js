@@ -81,6 +81,7 @@ $('teacher-create').onclick=async()=>{
 3–4: после ответа ученика Лея и Мир сравнивают два условия, показывают наблюдаемое изменение или расчёт. Из их действий понятно, почему версия Пика не сработала.
 5–6: Пик признаёт ошибку с короткой уместной шуткой. Другой герой применяет вывод к новой ситуации. У каждой реплики есть действие, наблюдение или поворот. Избегай приветствий, повторов и длинных определений.
 Добавь prediction {options, correct}, debate {claim, hint, counterQuestion, options, correct}, check {question, hint, explanation, options, correct}. В каждом options ровно три разных коротких русских ответа (до 180 символов), correct — индекс верного с нуля. prediction относится к исходному вопросу. В debate.claim сформулируй ошибочную позицию Пика, в debate.options только один аргумент опровергает её. Подсказка направляет к наблюдению, не выдавая ответ. check.question — другая ситуация на тот же принцип. Возьми новый предмет, другие числа или условие, которых нет в исходном вопросе и в первых четырёх репликах. Не выдавай ответ на проверку до того, как ученик ответит. В check.explanation объясни ответ в одном предложении.
+Добавь routes — две короткие версии объяснения для двух неверных вариантов prediction. Каждая версия: {choice, scenes}, где choice — индекс неверного ответа, scenes — четыре реплики с теми же полями. В первой реплике покажи понятную догадку, во второй предложи конкретную проверку, в третьей покажи, что увидели, в четвёртой объясни простыми словами, почему это важно. Не сообщай правильный ответ в первой реплике. Если сравниваются предметы, явно скажи, что именно у них одинаковое и что отличается.
 prop — один уместный реквизит из lamp, beaker, ruler, magnet, book, map, cube, pizza, cart, magnifier. Если ничего не подходит, верни пустую строку. Не выдумывай факты или результаты опытов.
 Тема: `+topic}),signal:AbortSignal.timeout(49000)})
  const result=await response.json()
@@ -131,7 +132,7 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
  }
  $('summary').append(answerReview);
  const link=new URL('https://lika357.github.io/school/learn.html')
- link.hash='task='+encodeURIComponent(JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check'].map(k=>[k,draft[k]]))))
+ link.hash='task='+encodeURIComponent(JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check','routes'].map(k=>[k,draft[k]]))))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false
@@ -168,18 +169,7 @@ $('teacher-confirm').onclick=()=>{
 }
 $('teacher-edit').onclick=$('teacher-new').onclick=()=>teacherStep('input')
 $('teacher-send').onclick=async()=>{if(!navigator.share)return $('share').click();try{await navigator.share({title:$('title').textContent,url:$('url').value})}catch(e){if(e.name!=='AbortError')$('share').click()}}
-const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
-let recognition
-$('teacher-mic').onclick=()=>{
- if(!Speech){$('mic-state').textContent='Диктовка недоступна. Введите тему ниже.';return}
- if(recognition){recognition.stop();return}
- recognition=new Speech();recognition.lang='ru-RU'
- recognition.onstart=()=>{$('mic-state').textContent='Слушаю… Нажмите ещё раз, чтобы закончить.';$('teacher-mic').setAttribute('aria-pressed','true')}
- recognition.onresult=e=>{$('teacher-topic').value=e.results[0][0].transcript;$('mic-state').textContent='Тема записана. Проверьте текст.'}
- recognition.onerror=()=>{$('mic-state').textContent='Диктовка не сработала. Введите тему вручную.'}
- recognition.onend=()=>{recognition=null;$('teacher-mic').setAttribute('aria-pressed','false')}
- try{recognition.start()}catch{recognition=null;$('mic-state').textContent='Введите тему вручную.'}
-}
+MirrorVoice.mount($('teacher-mic'),$('teacher-topic'),{status:$('mic-state'),compact:true})
 function route(){
  const id=['student','teacher'].includes(location.hash.slice(1))?location.hash.slice(1):'home'
  document.querySelectorAll('.view,[data-nav]').forEach(x=>x.classList.toggle('active',(x.dataset.nav||x.id)===id))
