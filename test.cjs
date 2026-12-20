@@ -57,9 +57,14 @@ try{
  console.log('Audio + rewind + pause OK')
  await p.screenshot({path:'../film.png'})
  await scene();await p.screenshot({path:'../experiment.png'});const pizzaChoice=p.getByRole('combobox',{name:'Где пиццы больше?'});await pizzaChoice.selectOption('left');await click('Сравнить доли');assert(!(await p.locator('#task .feedback').innerText()).includes('Справа больше'));await pizzaChoice.selectOption('right');await click('Сравнить доли');assert((await p.locator('#task .feedback').innerText()).includes('Справа больше'));await click('Продолжить');await scene()
- await p.screenshot({path:'../argument.png'});await p.locator('#task textarea').first().fill('У меня есть доказательство');await click('Отправить аргумент')
- assert((await p.locator('#task .pik-thread').innerText()).includes('Спасибо за аргумент!'))
- await p.locator('#task').getByRole('button',{name:/Привести к общему знаменателю/}).click();await click('Проверить выбранное доказательство');await click('Продолжить')
+ await p.screenshot({path:'../argument.png'});
+ const replies=p.locator('#task .pik-choices button');
+ const wrongReply=await p.evaluate(()=>(episode.beats[index].proofCorrect+1)%episode.beats[index].proofOptions.length);
+ await replies.nth(wrongReply).click();
+ assert.match(await p.locator('#task .pik-thread').innerText(),/Хм, давай ещё проверим/);
+ await p.locator('#task').getByRole('button',{name:/Привести к общему знаменателю/}).click();
+ assert.match(await p.locator('#task .pik-thread').innerText(),/Мрр, убедил/);
+ await click('Продолжить')
  await proof(false);await click('Проверить');await click('Новая задача')
  await proof();await click('Проверить');await click('Ещё одна самостоятельная задача');await click('Нужна подсказка');await click('Новая задача')
  await proof();await click('Проверить');await click('Ещё одна самостоятельная задача');await proof();await click('Проверить');await click('Завершить приключение');await scene()

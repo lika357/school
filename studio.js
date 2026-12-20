@@ -7,7 +7,7 @@ const ns='http://www.w3.org/2000/svg';const svg=(tag,attrs={})=>{let n=document.
 const labelType={scene:'Киносцена',choice:'Проверка / перенос',match:'Сопоставление',debate:'Свободный спор',race:'Физический опыт',fraction:'Опыт с дробями'};
 const beatTitle=b=>b.type==='scene'?b.scene.title:b.title;
 const lib=DATA.episodes.flatMap(e=>e.beats.map(b=>({label:e.title+' · '+beatTitle(b),block:b})));
-const seenTransfers=new Set();let episode=copy(DATA.episodes[0]),index=0,running=false,serial=0,logs=[],api=false,ended=false,spoken=null,lastFrame=null,dialogTurns=[],eligible=false,transferSeen=false,cardResult=null,diagnosticResult=null,diagnosticActive=false;
+const seenTransfers=new Set();let episode=copy(DATA.episodes[0]),index=0,running=false,serial=0,logs=[],api=false,ended=false,lastFrame=null,dialogTurns=[],eligible=false,transferSeen=false,cardResult=null,diagnosticResult=null,diagnosticActive=false;
 function assert(x,m){if(!x)throw Error(m)}
 function shape(o,ks){assert(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===ks.length&&ks.every(k=>own(o,k)),'Поля: '+ks.join(', '))}
 const str=(x,n=500)=>typeof x==='string'&&x.trim().length>0&&x.length<=n,arr=(x,a,b)=>Array.isArray(x)&&x.length>=a&&x.length<=b,id=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{0,31}$/.test(x);
@@ -20,13 +20,70 @@ function speakLessonHint(line){
 function validateDebate(r,b){shape(r,['verdict','speaker','line','emotion','evidence','camera','reason']);assert(str(r.reason,240)&&['wide','left','right','center','pik','evidence'].includes(r.camera),'Пояснение и камера');assert(['accepted','partial','incorrect','uncertain'].includes(r.verdict)&&r.speaker==='pik'&&str(r.line,240)&&['realize','joy','think','focus','skeptic','neutral'].includes(r.emotion)&&arr(r.evidence,0,12)&&r.evidence.every(x=>Number.isInteger(x)&&x>=0&&x<b.facts.length)&&new Set(r.evidence).size===r.evidence.length,'Недопустимый ответ ИИ');if(r.verdict==='accepted')assert(r.evidence.length>0,'Нужна опора на факты');return true}
 function notice(s,error=false){$('notice').textContent=s;$('notice').className=error?'muted warn':'muted'}
 function guard(f){try{f()}catch(e){notice(e.message,true)}}
-function speechCancel(){cancelRecorded();if('speechSynthesis' in window)window.speechSynthesis.cancel();spoken=null}
-let finishedCaption=null
-function speak(cap){if(!$('voice').checked||!cap)return;let k=cap.speaker+cap.start+cap.text;if(k===spoken)return;spoken=k;finishedCaption=null;cancelRecorded();if('speechSynthesis' in window)window.speechSynthesis.cancel();if(recordedLine(cap))return;if(!('speechSynthesis' in window))return;let u=new SpeechSynthesisUtterance(cap.text);u.lang='ru-RU';let voices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));if(voices.length)u.voice=voices[cap.speaker==='lea'&&voices.length>1?1:0];u.onend=()=>{if(spoken===k)finishedCaption=cap};u.rate=.90;u.pitch=cap.speaker==='lea'?1.05:1;speechSynthesis.speak(u)}
+let speechLine=null;
+function speechCancel(){
+ clearTimeout(speechLine?.startup);
+ speechLine=null;
+ cancelRecorded();
+ window.speechSynthesis?.cancel();
+}
+function speak(cap){
+ if(!$('voice').checked||!cap||speechLine?.caption===cap)return;
+ speechCancel();
+ const line={caption:cap,phase:'starting',settleAt:0,utterance:null,startup:null};
+ speechLine=line;
+ const started=()=>{
+  if(speechLine!==line||line.phase!=='starting')return;
+  clearTimeout(line.startup);
+  line.phase='speaking';
+ };
+ const finish=(heard)=>{
+  if(speechLine!==line||!['starting','speaking'].includes(line.phase))return;
+  clearTimeout(line.startup);
+  line.phase=heard?'finished':'silent';
+  line.settleAt=performance.now()+180;
+  line.utterance=null;
+ };
+ function waitForStart(){
+  clearTimeout(line.startup);
+  line.phase='starting';
+  line.startup=setTimeout(()=>{
+   // A missing voice can fail silently. The timeout applies only before playback starts.
+   if(line.utterance&&window.speechSynthesis?.speaking&&!window.speechSynthesis.pending){
+    started();
+    return;
+   }
+   finish(false);
+   cancelRecorded();
+   window.speechSynthesis?.cancel();
+  },8000);
+ }
+ function synthesize(){
+  const synth=window.speechSynthesis;
+  if(!synth||typeof SpeechSynthesisUtterance!=='function'){finish(false);return}
+  waitForStart();
+  const utterance=new SpeechSynthesisUtterance(cap.text);
+  line.utterance=utterance;
+  utterance.lang='ru-RU';
+  const voices=synth.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));
+  if(voices.length)utterance.voice=voices[cap.speaker==='lea'&&voices.length>1?1:0];
+  utterance.rate=.90;
+  utterance.pitch=cap.speaker==='lea'?1.05:1;
+  utterance.onstart=started;
+  utterance.onend=()=>finish(true);
+  utterance.onerror=()=>finish(false);
+  try{synth.speak(utterance)}catch{finish(false)}
+ }
+ waitForStart();
+ if(!recordedLine(cap,started,()=>finish(true),synthesize))synthesize();
+}
 const player=new MirrorVisual.Player({stage:$('screen'),catalog:DATA.catalog,presets:DATA.presets,assets:DATA.assets,onFrame:f=>{lastFrame=f;$('seek').value=Math.round(f.time/f.duration*1000);$('time').textContent=(f.time/1000).toFixed(1)+' / '+(f.duration/1000).toFixed(1)+' с';$('caption').textContent=f.caption?(f.caption.speaker==='mir'?'Мир: ':f.caption.speaker==='lea'?'Лея: ':f.caption.speaker==='pik'?'Пик: ':'')+f.caption.text:'';if(f.playing)speak(f.caption);if(running&&f.time>=f.duration&&!ended&&episode.beats[index]?.type==='scene'){ended=true;let s=serial;setTimeout(()=>{if(s===serial&&running)advance()},0)}}});
-player.captionFinished=cap=>finishedCaption===cap;
-player.audioActive=()=>!$('voice').checked||!!(recordedAudio&&!recordedAudio.paused&&!recordedAudio.ended)||!!(window.speechSynthesis?.speaking&&!window.speechSynthesis?.paused);
-player.holdSpeech=()=> $('voice').checked&&((recordedAudio&&!recordedAudio.paused&&!recordedAudio.ended)||window.speechSynthesis?.speaking===true);
+player.captionFinished=cap=>speechLine?.caption===cap&&speechLine.phase==='finished'&&performance.now()>=speechLine.settleAt;
+player.audioActive=cap=>!$('voice').checked||(speechLine?.caption===cap&&speechLine.phase==='speaking');
+player.holdSpeech=cap=>speechLine?.caption===cap&&(
+ speechLine.phase==='starting'||speechLine.phase==='speaking'||
+ (speechLine.phase==='finished'&&performance.now()<speechLine.settleAt)
+);
 function refresh(){ $('title').textContent=episode.title;$('errorInfo').textContent=episode.errorCard.skill+' • '+episode.errorCard.id;$('cardState').textContent=diagnosticResult?.route==='next_task'?'Просмотр по желанию · карточки нет':cardResult?.status==='confirmed_demo'?'Понимание подтверждено (локально)':'Карточка открыта';$('goal').textContent=episode.subject+' · '+episode.grade+' класс · '+episode.goal;$('progress').style.width=(index/episode.beats.length*100)+'%';$('beats').replaceChildren();episode.beats.forEach((b,i)=>{let k=btn((i+1).toString().padStart(2,'0')+'  '+beatTitle(b),()=>{eligible=false;show(i,false)});k.className='beat'+(i===index?' active':'');k.append(el('small',labelType[b.type]+(b.type==='scene'?' · '+b.scene.durationMs/1000+' с':'')));$('beats').append(k)});$('edit').value=pretty(episode.beats[index]);$('full').value=pretty(episode);$('up').disabled=index===0;$('down').disabled=index===episode.beats.length-1;$('delete').disabled=episode.beats.length<=2;}
 function show(i,auto){resetStep();diagnosticActive=false;stopMic();serial++;player.pause();speechCancel();running=auto;ended=false;index=i;refresh();let b=episode.beats[i];document.querySelector('.layout>section').classList.toggle('interaction',b.type!=='scene');document.querySelector('.layout>section').classList.toggle('dialogue',b.type==='debate');$('now').textContent=b.type==='debate'?'Поговорим с Пиком':beatTitle(b);$('notes').textContent=b.type==='scene'?b.notes:'Время ответа не ограничено.';$('task').replaceChildren();$('task').hidden=b.type==='scene';$('stage').hidden=false;$('controls').hidden=b.type!=='scene';if(b.type==='scene'){player.load(b.scene);if(auto){effectSound('scene');player.play()}}else{let prior=episode.beats.slice(0,i).reverse().find(x=>x.type==='scene');if(prior){player.load(prior.scene);player.seek(prior.scene.durationMs);$('caption').textContent=''}task(b)}}
 function stopMic(){if(window.activeMirrorMic){let m=window.activeMirrorMic;window.activeMirrorMic=null;try{m.abort()}catch{}}}
@@ -45,7 +102,7 @@ function showDiagnosisLegacy(){
  actions.append(btn('Попробовать ещё раз',showDiagnosis),btn('Подготовить карточку для GigaChat',()=>{let c=episode.errorCard;$('editorDetails').open=true;$('errorId').value='diagnostic_new_error';$('newTopic').value=episode.subject;$('newGrade').value=episode.grade;$('originalTask').value=d.question;$('studentAnswer').value=diagnosticResult.answer;$('expectedAnswer').value=d.expectedAnswer;$('materials').value=episode.sources.join('\n')+'\nЦель: '+episode.goal;$('prompt').value=DATA.prompts.diagnostic+'\nВХОД:\n'+pretty({originalTask:d.question,studentAnswer:diagnosticResult.answer,expectedAnswer:d.expectedAnswer,materials:episode.sources});notice('Проверь причину ошибки перед созданием новой серии.');}));
  };d.options.forEach((v,i)=>choices.append(btn(v,()=>decide(i))));choices.append(btn('Не знаю',()=>decide(-1)));
 }
-function finishLegacy(){serial++;stopMic();player.pause();speechCancel();running=false;if(diagnosticResult?.route==='next_task'){cardResult=null;$('progress').style.width='100%';$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('now').textContent='Просмотр завершён';$('cardState').textContent='Карточка не создавалась';$('task').replaceChildren(el('h3','Ты уже справился с диагностикой'),btn('Следующее задание',()=>{let n=(Number($('episodeSelect').value)+1)%DATA.episodes.length;$('episodeSelect').value=String(n);install(copy(DATA.episodes[n]));showDiagnosis()},true));return;}$('progress').style.width='100%';$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('now').textContent='Итоги работы над ошибкой';let all=episode.beats.filter(b=>b.type!=='scene'),t=logs.findLast(l=>l.id===episode.errorCard.transferBeatId&&l.mode!=='measurement'),proof=all.filter(b=>b.type==='debate').every(b=>logs.some(l=>l.id===b.id&&['accepted','correct'].includes(l.mode))),covered=all.every(b=>logs.some(l=>l.id===b.id&&l.mode!=='measurement'));let ok=eligible&&covered&&proof&&t?.mode==='correct'&&t.independent===true&&episode.errorCard.diagnosisStatus!=='hypothesis';cardResult={cardId:episode.errorCard.id,episodeId:episode.id,status:ok?'confirmed_demo':'open',reason:ok?'Самостоятельный перенос после доказательства':'Нужна новая самостоятельная проверка; просмотр не закрывает карточку.',checks:logs.filter(l=>l.mode!=='measurement').map(({id,mode,independent})=>({id,mode,independent:!!independent})),scope:'local_demo_not_server'};$('cardState').textContent=ok?'Понимание подтверждено (локально)':'Карточка открыта';let box=el('div',undefined,'end');box.append(el('h2',ok?'✓ Ошибка исправлена — локальная проверка':'Карточка пока открыта'),el('p',episode.summary),el('p',cardResult.reason,'muted'),btn('Скачать результат проверки',()=>downloadJSON(cardResult,'mirror_result.json')),btn('Снова пройти диагностику',showDiagnosis,true));$('task').replaceChildren(box)}
+function finishLegacy(){serial++;stopMic();player.pause();speechCancel();running=false;if(diagnosticResult?.route==='next_task'){cardResult=null;$('progress').style.width='100%';$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('now').textContent='Просмотр завершён';$('cardState').textContent='Карточка не создавалась';$('task').replaceChildren(el('h3','Ты уже справился с диагностикой'),btn('Следующее задание',()=>{let n=(Number($('episodeSelect').value)+1)%DATA.episodes.length;$('episodeSelect').value=String(n);install(copy(DATA.episodes[n]));showDiagnosis()},true));return;}$('progress').style.width='100%';$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('now').textContent='Итоги работы над ошибкой';let all=episode.beats.filter(b=>b.type!=='scene'),t=logs.findLast(l=>l.id===episode.errorCard.transferBeatId&&l.mode!=='measurement'),proof=all.filter(b=>b.type==='debate').every(b=>logs.some(l=>l.id===b.id&&['accepted','correct'].includes(l.mode))),covered=all.every(b=>logs.some(l=>l.id===b.id&&l.mode!=='measurement'));let ok=eligible&&covered&&proof&&t?.mode==='correct'&&t.independent===true&&episode.errorCard.diagnosisStatus!=='hypothesis';cardResult={cardId:episode.errorCard.id,episodeId:episode.id,status:ok?'confirmed_demo':'open',reason:ok?'Самостоятельный перенос после доказательства':'Нужна новая самостоятельная проверка; просмотр не закрывает карточку.',checks:logs.filter(l=>l.mode!=='measurement').map(({id,mode,independent})=>({id,mode,independent:!!independent})),scope:'local_demo_not_server'};$('cardState').textContent=ok?'Понимание подтверждено (локально)':'Карточка открыта';let box=el('div',undefined,'end');box.append(el('h2',ok?'✓ Ошибка исправлена — локальная проверка':'Карточка пока открыта'),el('p',episode.summary),el('p',cardResult.reason,'muted'),btn('Снова пройти диагностику',showDiagnosis,true));$('task').replaceChildren(box)}
 function advance(){if(index+1<episode.beats.length)show(index+1,running);else finish()}
 function completed(b,mode,detail,independent=false){logs.push({id:b.id,mode,detail,independent});advance()}
 function downloadJSON(obj,name){let url=URL.createObjectURL(new Blob([pretty(obj)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
@@ -141,88 +198,56 @@ if(b.type==='debate'){
  const status=el('p','','muted');
  status.setAttribute('role','status');
  status.textContent=api?'Ответ проверит GigaChat. Не указывай личные данные.':'';
- let chosen=null,busy=false;
+ let busy=false;
  const choices=el('div',undefined,'pik-choices');
- choices.hidden=true;
- choices.append(el('strong','Выбери доказательство'));
+ choices.append(el('strong','Что ответишь Пику?'));
  const choiceList=el('div',undefined,'opts');
- b.proofOptions.forEach((value,i)=>{
-  const option=btn(value,()=>{
-   chosen=i;
-   input.value=value;
-   choiceList.querySelectorAll('button').forEach((item,j)=>item.setAttribute('aria-pressed',String(j===i)));
-  });
-  option.setAttribute('aria-pressed','false');
-  choiceList.append(option);
- });
+ const replies=b.proofOptions.map((value,i)=>btn(value,()=>sendReply(i)));
+ choiceList.append(...replies);
  choices.append(choiceList);
- const options=btn('Выбрать доказательство',()=>{
-  choices.hidden=!choices.hidden;
-  options.setAttribute('aria-expanded',String(!choices.hidden));
-  options.textContent=choices.hidden?'Выбрать доказательство':'Скрыть варианты';
- });
- options.setAttribute('aria-expanded','false');
- function revealChoices(){if(choices.hidden)options.click()}
- function clearChoice(){
-  chosen=null;
-  input.value='';
-  choiceList.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed','false'));
+ function updateReplyControls(){
+  const disabled=busy||attempts>=3||!!done;
+  for(const reply of replies)reply.disabled=disabled;
+  send.disabled=disabled;
+  assist.hidden=attempts<3;
  }
- input.addEventListener('input',()=>{
-  chosen=null;
-  choiceList.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed','false'));
- });
  function finishChat(summary,mode){
   complete(summary,mode);
   helpRow.remove();
   root.prepend(thread);
   messages.scrollTop=messages.scrollHeight;
  }
- function checkSelected(){
-  const answer=input.value;
-  if(chosen===null||answer!==b.proofOptions[chosen]){
-   status.textContent='Выбери вариант ответа.';
-   return;
-  }
-  const correct=chosen===b.proofCorrect;
-  const line=correct?'Мрр! Убедил. '+b.proofSuccess:b.counterQuestion;
+ function sendReply(choice){
+  if(done||busy||attempts>=3)return;
+  stopMic();
+  const correct=choice===b.proofCorrect;
+  const line=correct?'Мрр, убедил! '+b.proofSuccess:
+   attempts?'Мрр, проверим ещё одну вещь. '+b.hint:'Хм, давай ещё проверим. '+b.counterQuestion;
+  const answer=b.proofOptions[choice];
   message('student',answer);
   message('pik',line);
   cat(line,correct?'accepted':'incorrect',correct?b.proofSuccess:b.hint);
-  clearChoice();
+  input.value='';
   if(correct){
-   finishChat('Пик принял доказательство.',hintUsed?'assisted':'correct');
+   finishChat('Пик согласился с твоим объяснением.',hintUsed?'assisted':'correct');
   }else{
    attempts++;
-   status.textContent='Попробуй другой аргумент.';
-   if(attempts>=3){checkChoice.disabled=true;send.disabled=true;assist.hidden=false}
+   if(attempts>=2)hintUsed=true;
+   updateReplyControls();
   }
  }
- const checkChoice=btn('Проверить выбранное доказательство',()=>{
-  if(!done&&attempts<3&&!busy)checkSelected();
- },true);
- choices.append(checkChoice);
  async function sendArgument(){
-  if(done||busy||attempts>=3)return;
+  if(!api||done||busy||attempts>=3)return;
   stopMic();
   const answer=input.value.trim();
   if(!answer){input.focus();return}
-  if(chosen!==null&&answer===b.proofOptions[chosen]){checkSelected();return}
-  if(!api){
-   message('student',answer);
-   const line='Спасибо за аргумент! Выбери карточку, которая лучше всего объясняет твою мысль.';
-   message('pik',line);
-   cat(line,'uncertain',b.hint);
-   clearChoice();
-   revealChoices();
-   return;
-  }
-  if(!confirm('Передать аргумент и учебный контекст в GigaChat? Не отправляй личные данные.'))return;
+  const selected=b.proofOptions.findIndex(option=>option.trim().toLocaleLowerCase('ru')===answer.toLocaleLowerCase('ru'));
+  if(selected>=0){sendReply(selected);return}
   const s=serial;
   message('student',answer);
-  clearChoice();
+  input.value='';
   busy=true;
-  send.disabled=checkChoice.disabled=true;
+  updateReplyControls();
   status.textContent='Пик обдумывает ответ…';
   try{
    const context={skill:episode.errorCard.skill,diagnosis:episode.errorCard.diagnosis,claim:b.claim,question:b.prompt,
@@ -246,25 +271,29 @@ if(b.type==='debate'){
    else if(full.nextQuestion&&full.nextQuestion!==reply.line)message('pik',full.nextQuestion);
   }catch{
    if(s!==serial)return;
-   message('pik','Не удалось проверить свободный ответ. Давай посмотрим варианты.');
-   revealChoices();
-   status.textContent='Можно попробовать отправить текст ещё раз.';
+   status.textContent='Свободный ответ сейчас недоступен. Можно нажать на готовую реплику выше.';
+   input.value=answer;
   }finally{
    busy=false;
    if(s===serial&&!done){
-    send.disabled=checkChoice.disabled=attempts>=3;
-    assist.hidden=attempts<3;
+    updateReplyControls();
    }
   }
  }
- const send=btn(api?'Отправить Пику':'Отправить аргумент',sendArgument,true);
+ const send=btn('Отправить Пику',sendArgument,true);
  input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendArgument()}
  });
- actions.append(options);
- micField(input,actions);
- actions.append(send);
- composer.append(input,actions,status,choices);
+ composer.append(choices);
+ if(api||document.body.classList.contains('developer')){
+  const free=el('details',undefined,'pik-free');
+  if(api){
+   micField(input,actions);
+   actions.append(send);
+  }
+  free.append(el('summary','Ответить своими словами'),input,actions,status);
+  composer.append(free);
+ }
  message('pik',b.claim,thread);
  thread.append(helpRow,messages);
  controls.append(thread,composer);
@@ -295,7 +324,7 @@ if(b.type==='debate'){
   dialogTurns.push({answer,reaction:reply.line,verdict:reply.verdict});
   reaction(reply);
   if(reply.verdict==='accepted')finishChat('Аргумент отмечен вручную.','manual');
-  else clearChoice();
+  else input.value='';
  })));
  controls.append(dev);
  assist.hidden=true;

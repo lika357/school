@@ -108,8 +108,10 @@ body #task .pik-actions .primary{margin-inline-start:auto}
 body #task .pik-actions small:not(:empty){flex-basis:100%}
 body #task .pik-chat .muted{margin:0}
 body #task .pik-composer p:empty,body #task .pik-actions small:empty{display:none}
-body #task .pik-choices{border-top:1px solid var(--line);padding-top:10px}
-body #task .pik-choices .opts{margin:6px 0}
+body #task .pik-choices .opts{display:grid;grid-template-columns:1fr;margin:8px 0 0}
+body #task .pik-choices button{text-align:left;overflow-wrap:anywhere}
+body #task .pik-free{border-top:1px solid var(--line);padding-top:9px}
+body #task .pik-free textarea{margin-top:8px}
 [data-theme=dark] body #task .pik-bubble,[data-theme=dark] body #task .pik-hint{background:#1d4434;color:#ecfff4;border-color:#4a745e}
 [data-theme=dark] body #task .from-student .pik-bubble{background:#245541}
 [data-theme=dark] body #task .pik-bubble strong{color:#a7f5bf}

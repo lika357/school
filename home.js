@@ -160,21 +160,17 @@ $('teacher-create').onclick=async()=>{
  status.textContent=!$('material-file').hidden&&!material?'Готовим урок по теме. Текст из файла не добавлен.':'Готовим черновик задания…'
  try{
  const headers=teacherHeaders('application/json')
- const response=await fetch(teacherService+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'teacher_lesson',material:material||undefined,prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
-Верни только JSON. title, question, answer, explanation — короткие строки на русском. scenes — ровно 6 объектов {speaker, line}; speaker: pik, lea или mir; line: до 160 символов. Для каждой реплики добавь emotion (confident, curious, surprised, joyful, skeptical, calm), motion (speak, point, step, react, cheer) и camera (speaker, wide, detail). Меняй планы и жесты по смыслу. Для camera=detail покажи, как герои используют реквизит. В диалоге участвуют все трое.
-1–2: начни с действия и проблемы. Пик уверенно предлагает ошибочную, но правдоподобную версию. Лея или Мир замечает конкретную улику и обращается к зрителю. В question попроси предсказать результат или объяснить улику. Не раскрывай ответ.
-3–4: после ответа ученика Лея и Мир сравнивают два условия, показывают наблюдаемое изменение или расчёт. Из их действий понятно, почему версия Пика не сработала.
-5–6: Пик признаёт ошибку с короткой уместной шуткой. Другой герой применяет вывод к новой ситуации. У каждой реплики есть действие, наблюдение или поворот. Избегай приветствий, повторов и длинных определений.
-Добавь prediction {options, correct}, debate {claim, hint, counterQuestion, options, correct}, check {question, hint, explanation, options, correct}. Для каждого options напиши три разных коротких варианта до 140 символов. Варианты — готовые ответы или утверждения, без вопросов к ученику. correct — индекс единственного верного варианта с нуля. prediction относится к исходному вопросу. В debate.claim сформулируй ошибочную позицию Пика; ровно один готовый аргумент из debate.options должен опровергать её. Подсказка направляет к наблюдению. В check.question приведи новую ситуацию на тот же принцип, а check.options должны отвечать именно на этот вопрос. В check.explanation объясни ответ одним предложением.
-Добавь routes из двух объектов {choice, observation, explanation}, по одному на каждый неверный индекс prediction. choice — индекс с нуля. observation — реплика Леи с конкретной проверкой ошибочной догадки, explanation — реплика Мира о результате и причине. Обе до 140 символов. Проверки должны различаться по смыслу. Общую завязку, жесты и монтаж ветки соберёт сайт.
-prop — один уместный реквизит из lamp, beaker, ruler, magnet, book, map, cube, pizza, cart, magnifier. Если ничего не подходит, верни пустую строку. Не выдумывай факты или результаты опытов.
-Тема: `+(topic||'Определи тему по прикреплённому материалу.')}),signal:AbortSignal.timeout(123000)})
+ const response=await fetch(teacherService+'/api/ask',{
+  method:'POST',headers,signal:AbortSignal.timeout(155000),
+  body:JSON.stringify({kind:'teacher_lesson',topic,level:$('teacher-level').value,material:material||undefined})
+ })
  teacherAccess(response)
  const result=await response.json()
  if(!response.ok)throw Error(result.error||'GigaChat не вернул черновик.')
  const draft=JSON.parse(result.content)
  if(!MirrorDraft.valid(draft,true))throw Error('В черновике не хватает вариантов ответа, спора с Пиком или новой задачи. Попробуйте создать черновик ещё раз.')
  $('teacher-meta').textContent=result.source==='catalog'?'Готовый урок по теме':material?'Черновик GigaChat по материалу':'Черновик GigaChat'
+ if(draft.reviewStatus==='unavailable')$('teacher-meta').textContent+=' · проверьте условия и ответы, автопроверка недоступна'
  $('title').textContent=draft.title
  $('prompt').textContent=draft.question
  $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation
