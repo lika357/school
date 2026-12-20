@@ -405,10 +405,19 @@ function openGeneratedLesson(data){
 }
 try{boot()}catch(err){$('stage').hidden=$('controls').hidden=true;$('task').hidden=false;$('task').textContent=err.message;$('now').textContent='Не удалось открыть задание'}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#task='))location.reload()});
+const juryStep=juryDemo?el('p',undefined,'jury-step'):null;
+if(juryStep)$('now').before(juryStep);
 function refreshUI(){
  $('topic').textContent=(previewOnly?'Предпросмотр · ':'')+episode.title
  $('steps').style.width=$('progress').style.width
  document.body.classList.toggle('film',!$('stage').hidden&&$('task').hidden)
+ if(juryStep){
+  const beat=episode.beats[index];
+  juryStep.textContent=$('now').textContent==='Демоурок пройден'?'Демо для жюри · Готово':
+   diagnosticActive?'1 из 4 · Первый вопрос':
+   beat?.id===episode.errorCard.transferBeatId||index===episode.beats.length-1?'4 из 4 · Финальная задача':
+   beat?.type==='debate'?'3 из 4 · Спор с Пиком':'2 из 4 · Опыт с пиццей';
+ }
 }
 new MutationObserver(refreshUI).observe($('stage'),{attributes:true,attributeFilter:['hidden']})
 new MutationObserver(refreshUI).observe($('progress'),{attributes:true})

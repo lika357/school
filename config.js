@@ -1,7 +1,8 @@
 // Set this only after provisioning the authenticated HTTPS gateway.
 const gateway=''
 const params=new URLSearchParams(location.search)
-const apiRoot=params.get('demo')==='jury'?'':/^https:\/\/[a-z0-9.-]+$/i.test(gateway)?gateway:
+const juryDemo=params.get('demo')==='jury';
+const apiRoot=juryDemo?'':/^https:\/\/[a-z0-9.-]+$/i.test(gateway)?gateway:
  ['127.0.0.1','localhost'].includes(location.hostname)?location.origin:''
 const previewOnly=params.has('preview')||params.has('studio')
 let activeCard=null
