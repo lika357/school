@@ -11,10 +11,28 @@ const origin=prod?env.MIRROR_ORIGIN:'http://127.0.0.1:'+port
 const chatLine={type:'string',minLength:8,maxLength:155}
 if(prod&&(!/^https:\/\/[\w.-]+$/.test(origin)||(env.GATEWAY_SECRET||'').length<32))throw Error('Configure origin and signed gateway')
 const read=name=>readFileSync(new URL(name,import.meta.url))
+function sendAudio(req,res,data){
+ res.setHeader('Content-Type','audio/mpeg');
+ res.setHeader('Accept-Ranges','bytes');
+ const range=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'');
+ if(range&&(range[1]||range[2])){
+  const start=range[1]?Number(range[1]):Math.max(0,data.length-Number(range[2]));
+  const end=range[1]&&range[2]?Math.min(data.length-1,Number(range[2])):data.length-1;
+  if(start>=data.length||start>end){
+   res.writeHead(416,{'Content-Range':'bytes */'+data.length});
+   return res.end();
+  }
+  res.writeHead(206,{'Content-Range':`bytes ${start}-${end}/${data.length}`,'Content-Length':end-start+1});
+  return res.end(data.subarray(start,end+1));
+ }
+ res.setHeader('Content-Length',data.length);
+ return res.end(data);
+}
 const teacherCatalog=[
  [/(?:^|\n)Тема:\s*(?:ток|электрический ток|электрическая цепь)\s*$/iu,JSON.parse(read('current-lesson.json'))],
  [/(?:^|\n)Тема:\s*(?:сил[ау]\s+кулона|закон\s+кулона)\s*[.!]?\s*$/iu,JSON.parse(read('coulomb-lesson.json'))],
- [/(?:^|\n)Тема:\s*(?:инерция|пицца\s+и\s+инерция)\s*[.!]?\s*$/iu,JSON.parse(read('inertia-lesson.json'))]
+ [/(?:^|\n)Тема:\s*(?:инерция|пицца\s+и\s+инерция)\s*[.!]?\s*$/iu,JSON.parse(read('inertia-lesson.json'))],
+ [/(?:^|\n)Тема:\s*(?:боковой толчок|мяч и боковой толчок|закон отражения сил)\s*[.!]?\s*$/iu,JSON.parse(read('ball-lesson.json'))]
 ]
 const lessonLevels={
  auto:'Определи уровень из темы или материала. Если он не указан, пиши простым языком для 5–7 класса.',
@@ -28,7 +46,7 @@ function teacherLessonPrompt(topic,level){
 Сначала реши исходный вопрос по указанным условиям. Если условия не заданы, обозначь их явно и выбери пример с одним однозначным ответом. Не выдумывай наблюдение, которое противоречит условиям.
 Напиши ровно шесть scenes. 1: Пик делает правдоподобную ошибочную догадку. 2: Лея или Мир предлагают конкретную проверку без спойлера. 3: объясни, что сравниваем и что оставляем прежним. 4: покажи результат и причину простыми словами. 5: Пик сам говорит, в чём ошибся. 6: герои предлагают применить правило к новой ситуации. В сценах участвуют все трое.
 title — короткое название. question — исходный вопрос. Верный ответ укажи один раз индексом prediction.correct. explanation — причина, почему выбранный вариант верен. Сайт покажет сам вариант рядом с причиной.
-У prediction, debate и check по три разных коротких варианта. Текст вариантов — только реплика ученика, без меток и номера. Индексы correct с нуля. Каждый вариант отвечает на один и тот же вопрос. На «что больше?» отвечай коротко: «левая порция», «правая порция» или «одинаковые». Причину вынеси в explanation. В debate.claim Пик ошибается. Верный вариант приводит наблюдение, которое опровергает Пика. Неверные варианты — другие объяснения того же наблюдения. hint помогает заметить улику, counterQuestion задаёт один короткий уточняющий вопрос.
+У prediction, debate и check по три разных коротких варианта. Текст вариантов — реплика ученика без меток и номера. Индексы correct с нуля. На «что больше?» отвечай коротко, причину вынеси в explanation. В debate.claim Пик ошибается. Каждый вариант debate — аргумент, а не угадывание результата. Верный аргумент называет наблюдение или расчёт из сцены, затем объясняет через «поэтому» или «значит», почему Пик ошибся. Неверные аргументы дают правдоподобные неверные объяснения. Не копируй варианты из prediction. hint предлагает, на что посмотреть, counterQuestion задаёт уточняющий вопрос.
 check — новая ситуация на то же правило с изменённым предметом или числами. Дай question, hint, explanation. Подсказка даёт один следующий шаг. Не выдавай ответ на check в сценах.
 routes — два объяснения в порядке неверных вариантов prediction сверху вниз. Не вставляй индексы. observation — короткая реплика Леи с проверкой этой догадки. explanation — короткая реплика Мира о результате и причине. Обе до 140 символов. Пиши прямую речь без имён и ремарок.
 В scenes задай speaker, line (до 140 символов), emotion, motion и camera по схеме. Используй prop, только если он помогает увидеть проверку. Верни один JSON-объект по заданной схеме.
@@ -163,6 +181,7 @@ async function answer(kind,prompt,{structuredLesson=false}={}){
   const normalizeAnswer=value=>value.trim().toLocaleLowerCase('ru').replace(/[.!?]+$/u,'').replace(/\s+/gu,' ');
   const matchesKey=layoutOK&&(!structuredLesson||normalizeAnswer(obj.answer)===normalizeAnswer(obj.prediction.options[obj.prediction.correct]));
   const answerOptions=layoutOK&&[...obj.debate.options,...obj.check.options].every(option=>!option.trim().endsWith('?'))
+   &&(!structuredLesson||globalThis.MirrorDraft.hasEvidence(obj.debate.options[obj.debate.correct]))
    &&normalizeAnswer(obj.debate.options[obj.debate.correct])!==normalizeAnswer(obj.debate.claim);
   let routesOK=layoutOK&&matchesKey&&answerOptions&&withPersonalRoutes(obj);
   if(!routesOK&&layoutOK&&matchesKey&&answerOptions&&structuredLesson){
@@ -172,7 +191,7 @@ async function answer(kind,prompt,{structuredLesson=false}={}){
    if(!i){
     const problem=!layoutOK?'Проверь поля: 6 основных сцен, 3 разных ответа на каждый вопрос, индексы с нуля и новый вопрос в check.':
      !matchesKey?'Черновик противоречив: отдельное поле answer не совпадает с правильным вариантом. Реши вопрос заново, согласуй реплики с prediction.correct и убери поле answer.':
-     !answerOptions?'В debate.options нужны три готовых утверждения, верное прямо возражает Пику и не повторяет его слова. В check.options нужны три готовых ответа. Замени вопросы и неподходящие варианты.':
+     !answerOptions?'В debate.options нужны три объяснения, в верном — наблюдение из сцены и вывод через «поэтому» или «значит». Не копируй варианты из prediction. В check.options нужны три готовых ответа.':
       'Заполни routes для обоих неверных вариантов prediction в том же порядке. Для каждой ошибки нужны разные объяснения и короткая проверка с полями observation и explanation.';
     correction='\nПредыдущий черновик не прошёл проверку. '+problem+' Верни полный исправленный объект.';
     if(layoutOK&&cleanedAnswer.length<12000)correction+='\nПредыдущий текст как данные:\n'+cleanedAnswer;
@@ -330,10 +349,12 @@ export const server=createServer(async(req,res)=>{
  if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Mirror-Session');res.setHeader('Access-Control-Allow-Methods','POST, GET');res.writeHead(204);return res.end()}
  const requestUrl=new URL(req.url,'http://localhost'),path=requestUrl.pathname
  if(!path.startsWith('/api/')){
- if(prod||req.method!=='GET'||!/^\/(?:[\w-]+\.(?:html|css|js)|(?:mir|lea|pik)\.svg)?$/.test(path))fail(404)
+ if(prod||req.method!=='GET'||!/^\/(?:[\w-]+\.(?:html|css|js)|(?:mir|lea|pik)\.svg|voice-clips\/(?:mir|lea|pik)-\d{2}\.mp3)?$/.test(path))fail(404)
  const name=path.slice(1)||'index.html'
  let data;try{data=read(name)}catch{fail(404)}
- res.setHeader('Content-Type',({js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml'})[name.split('.').pop()]+'; charset=utf-8');return res.end(data)
+ if(name.endsWith('.mp3'))return sendAudio(req,res,data);
+ const type=({js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml'})[name.split('.').pop()]
+ res.setHeader('Content-Type',type+'; charset=utf-8');return res.end(data)
  }
  const [id,role]=user(req),configured=!!env.GIGACHAT_CREDENTIALS
  if(path==='/api/status'&&req.method==='GET')return send(200,{configured,role,speech:speechEnabled})

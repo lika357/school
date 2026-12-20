@@ -21,6 +21,31 @@ function validateDebate(r,b){shape(r,['verdict','speaker','line','emotion','evid
 function notice(s,error=false){$('notice').textContent=s;$('notice').className=error?'muted warn':'muted'}
 function guard(f){try{f()}catch(e){notice(e.message,true)}}
 let speechLine=null;
+const castStyle={
+ pik:{rate:1.16,pitch:1.23,voices:/ilya|илья|pavel|павел/i},
+ lea:{rate:1.08,pitch:1.06,voices:/svetlana|светлана|dariya|дарья|milena|милена|irina|ирина|katya|катя/i},
+ mir:{rate:1.10,pitch:.94,voices:/dmitri|дмитрий|yuri|юрий|alexander|александр|pavel|павел/i},
+ narrator:{rate:1.08,pitch:1,voices:/yuri|юрий|dmitri|дмитрий|pavel|павел/i}
+};
+function speechStyle(cap){
+ const role=castStyle[cap.speaker]||castStyle.narrator;
+ const actor=player.scene.actors.find(item=>item.character===cap.speaker);
+ const mood=actor?.track.findLast(cue=>cue.at<=cap.start)?.emotion;
+ const upbeat=['joy','laugh','surprise','realize'].includes(mood)||cap.text.endsWith('!');
+ const questioning=cap.text.endsWith('?')||['think','skeptic'].includes(mood);
+ return {
+  rate:role.rate+(upbeat?.04:questioning?-.03:0),
+  pitch:role.pitch+(upbeat?.10:questioning?.05:0),
+  voices:role.voices,
+  gap:questioning?145:95
+ };
+}
+function characterVoice(voices,cap,style){
+ const russian=voices.filter(voice=>/^ru(?:[-_]|$)/i.test(voice.lang));
+ const preferred=russian.find(voice=>style.voices.test(voice.name));
+ if(preferred)return preferred;
+ return cap.speaker==='lea'&&russian.length>1?russian[1]:russian[0];
+}
 function speechCancel(){
  clearTimeout(speechLine?.startup);
  speechLine=null;
@@ -30,18 +55,22 @@ function speechCancel(){
 function speak(cap){
  if(!$('voice').checked||!cap||speechLine?.caption===cap)return;
  speechCancel();
- const line={caption:cap,phase:'starting',settleAt:0,utterance:null,startup:null};
+ const style=speechStyle(cap);
+ const offset=Math.min(.98,Math.max(0,(lastFrame.time-cap.start)/(cap.end-cap.start)));
+ const line={caption:cap,phase:'starting',settleAt:0,utterance:null,startup:null,
+  offset,requestedAt:performance.now(),startedAt:0,estimate:0,boundary:0};
  speechLine=line;
  const started=()=>{
   if(speechLine!==line||line.phase!=='starting')return;
   clearTimeout(line.startup);
   line.phase='speaking';
+  line.startedAt=performance.now();
  };
  const finish=(heard)=>{
   if(speechLine!==line||!['starting','speaking'].includes(line.phase))return;
   clearTimeout(line.startup);
   line.phase=heard?'finished':'silent';
-  line.settleAt=performance.now()+180;
+  line.settleAt=performance.now()+style.gap;
   line.utterance=null;
  };
  function waitForStart(){
@@ -53,6 +82,11 @@ function speak(cap){
     started();
     return;
    }
+   if(recordedAudio){
+    cancelRecorded();
+    synthesize();
+    return;
+   }
    finish(false);
    cancelRecorded();
    window.speechSynthesis?.cancel();
@@ -62,28 +96,58 @@ function speak(cap){
   const synth=window.speechSynthesis;
   if(!synth||typeof SpeechSynthesisUtterance!=='function'){finish(false);return}
   waitForStart();
-  const utterance=new SpeechSynthesisUtterance(cap.text);
+  const spoken=cap.text.trim().replace(/мрр/giu,'мур').replace(/\s*[—–]\s*/g,', ');
+  const from=offset>.07?spoken.lastIndexOf(' ',Math.round(spoken.length*offset))+1:0;
+  const text=spoken.slice(from);
+  line.estimate=Math.max(850,text.length*78/style.rate+(text.match(/[.!?]/g)?.length||0)*130);
+  const utterance=new SpeechSynthesisUtterance(text);
   line.utterance=utterance;
   utterance.lang='ru-RU';
-  const voices=synth.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));
-  if(voices.length)utterance.voice=voices[cap.speaker==='lea'&&voices.length>1?1:0];
-  utterance.rate=.90;
-  utterance.pitch=cap.speaker==='lea'?1.05:1;
+  const voice=characterVoice(synth.getVoices(),cap,style);
+  if(voice)utterance.voice=voice;
+  utterance.rate=style.rate;
+  utterance.pitch=style.pitch;
   utterance.onstart=started;
+  utterance.onboundary=event=>{
+   if(speechLine===line&&Number.isFinite(event.charIndex)){
+    started();
+    line.boundary=Math.max(line.boundary,event.charIndex/text.length);
+   }
+  };
   utterance.onend=()=>finish(true);
   utterance.onerror=()=>finish(false);
   try{synth.speak(utterance)}catch{finish(false)}
  }
  waitForStart();
- if(!recordedLine(cap,started,()=>finish(true),synthesize))synthesize();
+ if(!recordedLine(cap,{started,finished:()=>finish(true),fallback:synthesize,rate:style.rate,offset}))synthesize();
 }
-const player=new MirrorVisual.Player({stage:$('screen'),catalog:DATA.catalog,presets:DATA.presets,assets:DATA.assets,onFrame:f=>{lastFrame=f;$('seek').value=Math.round(f.time/f.duration*1000);$('time').textContent=(f.time/1000).toFixed(1)+' / '+(f.duration/1000).toFixed(1)+' с';$('caption').textContent=f.caption?(f.caption.speaker==='mir'?'Мир: ':f.caption.speaker==='lea'?'Лея: ':f.caption.speaker==='pik'?'Пик: ':'')+f.caption.text:'';if(f.playing)speak(f.caption);if(running&&f.time>=f.duration&&!ended&&episode.beats[index]?.type==='scene'){ended=true;let s=serial;setTimeout(()=>{if(s===serial&&running)advance()},0)}}});
+const player=new MirrorVisual.Player({stage:$('screen'),catalog:DATA.catalog,presets:DATA.presets,assets:DATA.assets,onFrame:f=>{lastFrame=f;$('seek').value=(f.time/f.duration*1000).toFixed(1);$('time').textContent=(f.time/1000).toFixed(1)+' / '+(f.duration/1000).toFixed(1)+' с';$('caption').textContent=f.caption?(f.caption.speaker==='mir'?'Мир: ':f.caption.speaker==='lea'?'Лея: ':f.caption.speaker==='pik'?'Пик: ':'')+f.caption.text:'';if(f.playing)speak(f.caption);if(running&&f.time>=f.duration&&!ended&&episode.beats[index]?.type==='scene'){ended=true;let s=serial;setTimeout(()=>{if(s===serial&&running)advance()},0)}}});
 player.captionFinished=cap=>speechLine?.caption===cap&&speechLine.phase==='finished'&&performance.now()>=speechLine.settleAt;
 player.audioActive=cap=>!$('voice').checked||(speechLine?.caption===cap&&speechLine.phase==='speaking');
 player.holdSpeech=cap=>speechLine?.caption===cap&&(
  speechLine.phase==='starting'||speechLine.phase==='speaking'||
  (speechLine.phase==='finished'&&performance.now()<speechLine.settleAt)
 );
+player.captionClock=(cap,now)=>{
+ const line=speechLine;
+ if(line?.caption!==cap)return null;
+ const span=cap.end-cap.start;
+ if(line.phase==='starting'){
+  const lead=Math.min(.045,(now-line.requestedAt)/12000);
+  return Math.min(cap.end-1,cap.start+span*(line.offset+lead));
+ }
+ if(line.phase!=='speaking')return null;
+ const audio=recordedAudio;
+ if(audio&&Number.isFinite(audio.duration)&&audio.duration>0){
+  return Math.min(cap.end-1,cap.start+span*audio.currentTime/audio.duration);
+ }
+ if(!line.estimate)return null;
+ const estimated=(now-line.startedAt)/line.estimate;
+ // Keep moving through the last words even when a browser voice has no accurate duration.
+ const fraction=estimated<=.70?estimated:.70+.295*(1-Math.exp(-(estimated-.70)/.42));
+ const relative=Math.max(fraction,Math.min(.997,line.boundary));
+ return Math.min(cap.end-1,cap.start+span*(line.offset+(1-line.offset)*relative));
+};
 function refresh(){ $('title').textContent=episode.title;$('errorInfo').textContent=episode.errorCard.skill+' • '+episode.errorCard.id;$('cardState').textContent=diagnosticResult?.route==='next_task'?'Просмотр по желанию · карточки нет':cardResult?.status==='confirmed_demo'?'Понимание подтверждено (локально)':'Карточка открыта';$('goal').textContent=episode.subject+' · '+episode.grade+' класс · '+episode.goal;$('progress').style.width=(index/episode.beats.length*100)+'%';$('beats').replaceChildren();episode.beats.forEach((b,i)=>{let k=btn((i+1).toString().padStart(2,'0')+'  '+beatTitle(b),()=>{eligible=false;show(i,false)});k.className='beat'+(i===index?' active':'');k.append(el('small',labelType[b.type]+(b.type==='scene'?' · '+b.scene.durationMs/1000+' с':'')));$('beats').append(k)});$('edit').value=pretty(episode.beats[index]);$('full').value=pretty(episode);$('up').disabled=index===0;$('down').disabled=index===episode.beats.length-1;$('delete').disabled=episode.beats.length<=2;}
 function show(i,auto){resetStep();diagnosticActive=false;stopMic();serial++;player.pause();speechCancel();running=auto;ended=false;index=i;refresh();let b=episode.beats[i];document.querySelector('.layout>section').classList.toggle('interaction',b.type!=='scene');document.querySelector('.layout>section').classList.toggle('dialogue',b.type==='debate');$('now').textContent=b.type==='debate'?'Поговорим с Пиком':beatTitle(b);$('notes').textContent=b.type==='scene'?b.notes:'Время ответа не ограничено.';$('task').replaceChildren();$('task').hidden=b.type==='scene';$('stage').hidden=false;$('controls').hidden=b.type!=='scene';if(b.type==='scene'){player.load(b.scene);if(auto){effectSound('scene');player.play()}}else{let prior=episode.beats.slice(0,i).reverse().find(x=>x.type==='scene');if(prior){player.load(prior.scene);player.seek(prior.scene.durationMs);$('caption').textContent=''}task(b)}}
 function stopMic(){if(window.activeMirrorMic){let m=window.activeMirrorMic;window.activeMirrorMic=null;try{m.abort()}catch{}}}
@@ -197,12 +261,17 @@ if(b.type==='debate'){
  const actions=el('div',undefined,'pik-actions');
  const status=el('p','','muted');
  status.setAttribute('role','status');
- status.textContent=api?'Ответ проверит GigaChat. Не указывай личные данные.':'';
+ const voiceHint='Можно сказать «вариант два» и нажать «Отправить Пику».';
+ status.textContent=api?'Можно объяснить своими словами или назвать номер ответа.':voiceHint;
  let busy=false;
  const choices=el('div',undefined,'pik-choices');
  choices.append(el('strong','Что ответишь Пику?'));
  const choiceList=el('div',undefined,'opts');
- const replies=b.proofOptions.map((value,i)=>btn(value,()=>sendReply(i)));
+ const replies=b.proofOptions.map((value,i)=>{
+  const reply=btn(value,()=>sendReply(i));
+  reply.prepend(el('span',String(i+1),'pik-reply-number'));
+  return reply;
+ });
  choiceList.append(...replies);
  choices.append(choiceList);
  function updateReplyControls(){
@@ -237,12 +306,27 @@ if(b.type==='debate'){
   }
  }
  async function sendArgument(){
-  if(!api||done||busy||attempts>=3)return;
+  if(done||busy||attempts>=3)return;
   stopMic();
   const answer=input.value.trim();
   if(!answer){input.focus();return}
-  const selected=b.proofOptions.findIndex(option=>option.trim().toLocaleLowerCase('ru')===answer.toLocaleLowerCase('ru'));
+  const normalize=value=>value.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[.,!?«»"():]/g,'').trim().replace(/\s+/gu,' ');
+  const normalized=normalize(answer);
+  const ordinal=normalized.match(/^(?:(?:выбираю|мой ответ) )?(?:(?:вариант|ответ) )?(?:номер )?(\d|один|два|три|четыре|пять|шесть|первый|первое|второй|второе|третий|третье|четвертый|четвертое|пятый|пятое|шестой|шестое)(?: вариант)?$/u)?.[1];
+  const ordinals=[['один','первый','первое'],['два','второй','второе'],['три','третий','третье'],
+   ['четыре','четвертый','четвертое'],['пять','пятый','пятое'],['шесть','шестой','шестое']];
+  if(ordinal){
+   const number=/^\d$/u.test(ordinal)?Number(ordinal)-1:ordinals.findIndex(words=>words.includes(ordinal));
+   if(number>=0&&number<replies.length){sendReply(number);return;}
+   status.textContent='Назови номер одного из вариантов выше.';
+   return;
+  }
+  const selected=b.proofOptions.findIndex(option=>normalize(option)===normalized);
   if(selected>=0){sendReply(selected);return}
+  if(!api){
+   status.textContent='Свободный ответ сейчас недоступен. Назови номер реплики или нажми на неё выше.';
+   return;
+  }
   const s=serial;
   message('student',answer);
   input.value='';
@@ -285,15 +369,11 @@ if(b.type==='debate'){
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendArgument()}
  });
  composer.append(choices);
- if(api||document.body.classList.contains('developer')){
-  const free=el('details',undefined,'pik-free');
-  if(api){
-   micField(input,actions);
-   actions.append(send);
-  }
-  free.append(el('summary','Ответить своими словами'),input,actions,status);
-  composer.append(free);
- }
+ const free=el('details',undefined,'pik-free');
+ micField(input,actions,{beforeStart:()=>{player.pause();speechCancel()}});
+ actions.append(send);
+ free.append(el('summary','Ответить голосом или текстом'),input,actions,status);
+ composer.append(free);
  message('pik',b.claim,thread);
  thread.append(helpRow,messages);
  controls.append(thread,composer);

@@ -52,7 +52,11 @@ function boot(){
  }
 }
 function openGeneratedLesson(){
- const draft=JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
+ let draft=JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
+ if(draft?.title==='Закон отражения сил'&&draft.question?.startsWith('Как ты думаешь, куда полетит мяч, если ударить по нему сильно снизу вверх')){
+  const corrected=JSON.parse($('verified-ball-lesson').textContent);
+  if(corrected)draft=corrected;
+ }
  if(!MirrorDraft.valid(draft))throw Error('Ссылка на урок неполная. Попросите учителя скопировать её заново.');
 
  const positions={mir:215,pik:480,lea:745};
@@ -102,15 +106,16 @@ function openGeneratedLesson(){
  }
 
  const first=makeScene(0,'Завязка'),second=makeScene(1,'Почему так?'),third=makeScene(2,'Вывод');
- const legacyArgument='Опираюсь на то, что герои увидели: '+short(draft.explanation,135);
- const proof=draft.debate??{
+ const legacyArgument=short(draft.explanation,170);
+ const savedProof=draft.debate;
+ const proof=MirrorDraft.hasEvidence(savedProof?.options[savedProof.correct])?savedProof:{
   claim:draft.scenes.find(line=>line.speaker==='pik')?.line||'Кажется, моя первая догадка была верной. Что показала сцена?',
   hint:'Вспомни, что изменилось в сцене и какое наблюдение проверяет мою догадку.',
   counterQuestion:'Какое наблюдение из сцены доказывает твой ответ?',
   options:['Соглашаюсь, потому что Пик был уверен.',legacyArgument,'Одной догадки достаточно и проверять её не нужно.'],correct:1
  };
  const debate={type:'debate',id:'generated_debate',title:'Поговорим с Пиком',
-  prompt:'Объясни Пику, что помогло проверить его догадку.',claim:proof.claim,hint:proof.hint,
+  prompt:'Какой факт поможет убедить Пика?',claim:proof.claim,hint:proof.hint,
   counterQuestion:proof.counterQuestion,proofOptions:proof.options,proofCorrect:proof.correct,
   proofSuccess:short(draft.explanation,200),facts:[short(draft.answer,240),short(draft.explanation,450)],
   example:short(draft.explanation,700)
@@ -145,10 +150,16 @@ function openGeneratedLesson(){
   const branch=Array.isArray(draft.routes)&&draft.routes.find(item=>
    item?.choice===choice&&Array.isArray(item.scenes)&&item.scenes.length===4&&item.scenes.every(isBranchLine));
   let lines=branch?.scenes;
+  const shortBranch=Array.isArray(draft.routes)&&draft.routes.find(item=>
+   item?.choice===choice&&typeof item.observation==='string'&&typeof item.explanation==='string');
   if(!lines&&Number.isInteger(choice)){
    const wrong=short(draft.prediction.options[choice],76);
-   lines=[{speaker:'pik',line:'Ты выбрал: «'+wrong+'». Давай проверим эту версию.',emotion:'curious',motion:'react',camera:'wide'},
-    draft.scenes[1],...draft.scenes.slice(2,4)];
+   const detail=shortBranch?[
+    {speaker:'lea',line:shortBranch.observation,emotion:'curious',motion:'point',camera:'detail'},
+    {speaker:'mir',line:shortBranch.explanation,emotion:'calm',motion:'speak',camera:'speaker'}
+   ]:draft.scenes.slice(2,4);
+   lines=[{speaker:'pik',line:'Ты выбрал: «'+wrong+'». Проверим эту догадку.',emotion:'curious',motion:'react',camera:'wide'},
+    draft.scenes[1],...detail];
   }
   if(lines&&Number.isInteger(choice)&&apiRoot&&api){
    button.disabled=true;
@@ -284,6 +295,7 @@ document.onfullscreenchange=()=>{$('expand').textContent=document.fullscreenElem
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)$('pause').click()})
 window.addEventListener('pagehide',()=>{stopMic();speechCancel();player.pause()})
 if(typeof castAudio!=='undefined')for(const [key,url] of Object.entries(castAudio))recordedVoice.set(key,url)
+if(typeof presetVoices!=='undefined')for(const [key,url] of Object.entries(presetVoices))recordedVoice.set(key,url)
 const voiceToggle=$('voice')
 try{voiceToggle.checked=localStorage.getItem('mirror-voices')!=='off'}catch{}
 voiceToggle.addEventListener('change',()=>{try{localStorage.setItem('mirror-voices',voiceToggle.checked?'on':'off')}catch{}})

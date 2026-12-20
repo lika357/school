@@ -21,7 +21,7 @@
     return out;
   }
 
-  function mount(button,input,{status}={}){
+  function mount(button,input,{status,beforeStart}={}){
     const hint=status||document.createElement('small');
     hint.classList.add('voice-status');
     hint.setAttribute('role','status');
@@ -243,6 +243,7 @@
     button.onclick=()=>{
       if(job){job.stop?.();return}
       window.activeMirrorMic?.abort();
+      beforeStart?.();
       const session={base:input.value.trim(),request:new AbortController()};
       session.abort=()=>{
         if(!active(session))return;

@@ -4,6 +4,11 @@
   const speakers = ['mir', 'lea', 'pik'];
   const text = (value, limit) => typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
   const normalized = value => value.trim().toLocaleLowerCase('ru').replace(/\s+/gu, ' ');
+  function hasEvidence(value) {
+    if(typeof value!=='string')return false;
+    const parts=value.split(/\s+(?:поэтому|значит|из-за этого|потому что|так как|поскольку)[,:]?\s+/iu);
+    return parts.length>1&&parts[0].trim().length>=12&&parts.slice(1).join(' ').trim().length>=12;
+  }
   function choice(value) {
     return value && Array.isArray(value.options) && value.options.length === 3
       && value.options.every(option => text(option, 180))
@@ -40,5 +45,5 @@
     }
     return draft;
   }
-  globalThis.MirrorDraft = { valid, normalize };
+  globalThis.MirrorDraft = { valid, normalize, hasEvidence };
 })();
