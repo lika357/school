@@ -17,10 +17,17 @@ const filmSchema={type:'object',required:['lines','mood','pace'],properties:{
  mood:{enum:['curious','playful']},pace:{enum:['brisk','steady']}
 }}
 const adaptationSchema={type:'object',required:['observation','explanation'],properties:{observation:{type:'string',minLength:8,maxLength:145},explanation:{type:'string',minLength:8,maxLength:155}}}
+const branchSchema={type:'object',required:['branches'],properties:{
+ branches:{type:'array',minItems:2,maxItems:2,items:{type:'object',required:['choice','observation','explanation'],properties:{
+  choice:{type:'integer',minimum:0,maximum:2},
+  observation:{type:'string',minLength:8,maxLength:145},
+  explanation:{type:'string',minLength:8,maxLength:155}
+ }}}
+}};
 const replySchema={type:'object',required:['verdict','line'],properties:{
  verdict:{enum:['proved','partial','incorrect']},line:chatLine
 }}
-Object.assign(schemas,{pik_film:filmSchema,pik_reply:replySchema,lesson_adapt:adaptationSchema})
+Object.assign(schemas,{pik_film:filmSchema,pik_reply:replySchema,lesson_adapt:adaptationSchema,lesson_branches:branchSchema})
 const instructions={
  diagnosis33:'Определи выбор ученика по пояснению. При неясности selection=3. Причина ошибки только гипотеза. Предложи одно короткое уточнение.',
  debate33:'Ты кот Пик. Разбери конкретный довод ученика по фактам и наблюдениям. Индексы фактов с нуля. Возрази одной короткой репликой по существу или признай доказательство. Не принимай простое согласие и угаданный ответ. Не подсказывай итог. Если принял, укажи evidence и correctClaims, nextAction=accept.',
@@ -29,6 +36,7 @@ const instructions={
  teacher_lesson:'Собери полный интерактивный урок. Проверь, что правильный индекс указывает на единственный верный ответ. Верни один JSON-объект со всеми полями из задания. Свяжи наблюдение, спор Пика и новую задачу одним принципом.',
  teacher_lesson_review:'Проверь этот учебный JSON. Сохрани структуру, все шесть реплик и routes, если они есть. У каждой ветки оставь связь choice с соответствующим неверным ответом prediction. Исправь факты, несогласованные индексы correct, слишком общие варианты, спор без ясной ошибки и проверку, которая повторяет исходный вопрос. Для каждого блока убедись, что верным является ровно один ответ. В споре этот ответ должен прямо опровергать утверждение Пика. Верни целиком отредактированный объект, без пояснений вокруг JSON.',
  lesson_adapt:'Ты Лея, героиня школьного мультфильма. Даны проверенные учителем ответ и объяснение. Напиши две короткие реплики для ученика, который выбрал ошибочный вариант. observation — что можно конкретно увидеть или сравнить, explanation — как это объясняется. Используй простые слова и один шаг за раз. Не добавляй новых фактов и не цитируй текст ученика. Верни JSON observation и explanation.',
+ lesson_branches:'Для каждого неверного варианта wrongChoices напиши своё короткое объяснение. Сохрани индексы choice. observation — конкретная проверка или наблюдение, explanation — почему из неё следует правильный вывод. Опираться только на данные в facts и answer. Не повторяй одну и ту же реплику для разных вариантов. Верни JSON branches с двумя объектами choice, observation, explanation.',
  pik_film:'Три короткие живые реплики кота Пика по порядку трёх подписей кадра. Сначала самоуверенная реплика, затем удивление, затем вопрос о замеченном. Пик говорит о себе в мужском роде. До 54 знаков на реплику. Без цифр, формул и вывода. Пример формата ответа: {"lines":["Я уже выбрал порцию!","Эй, что тут меняется?","А почему так получилось?"],"mood":"curious","pace":"brisk"}. ',
  pik_reply:'Ты кот Пик, считал 3/8 больше 2/4. Проверяй studentArgument о двух одинаковых пиццах: 2/4 = 4/8, поэтому 3/8 < 2/4. Слова «две четверти это четыре восьмых, три одинаковых куска меньше четырёх» являются доказательством. Если verdictOverride=proved, аргумент уже проверен программой, признай ошибку. Если verdictOverride=partial, попроси объяснить почему, без подсказки ответа. Иначе сам оцени, выбери proved, partial или incorrect. В line дай одну дружелюбную реплику Пика. Возражай по существу, задай один конкретный вопрос.'
 }
@@ -62,7 +70,7 @@ async function answer(kind,prompt){
  let correction='';
  for(let i=0;i<2;i++){
  const r=await fetch('https://api.giga.chat/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+await getToken(),'Content-Type':'application/json'},
- body:JSON.stringify({model:(!env.GIGACHAT_MODEL||env.GIGACHAT_MODEL==='GigaChat')?'GigaChat-2':env.GIGACHAT_MODEL,messages:[{role:'system',content:system},{role:'user',content:cleaned+correction}],temperature:['variant','pik_film'].includes(kind)?.65:.15,max_tokens:schema?900:5000}),signal:AbortSignal.timeout(20000)})
+ body:JSON.stringify({model:(!env.GIGACHAT_MODEL||env.GIGACHAT_MODEL==='GigaChat')?'GigaChat-2':env.GIGACHAT_MODEL,messages:[{role:'system',content:system},{role:'user',content:cleaned+correction}],temperature:['variant','pik_film'].includes(kind)?.65:.15,max_tokens:schema?900:5000}),signal:AbortSignal.timeout(kind==='lesson_branches'?8500:20000)})
  if(r.status===401&&!i){token=null;continue}
  if(!r.ok)fail(r.status===429?429:502)
  const raw=(await r.json()).choices[0].message.content
@@ -95,6 +103,31 @@ async function answer(kind,prompt){
  return JSON.stringify(obj)
  }
 }
+
+const storyLine=(speaker,line,emotion,motion,camera)=>({speaker,line,emotion,motion,camera});
+const shortLine=(value,size)=>value.length>size?value.slice(0,size-1)+'…':value;
+async function withPersonalRoutes(draft){
+ const wrongChoices=draft.prediction.options.flatMap((answer,i)=>i===draft.prediction.correct?[]:[{choice:i,answer}]);
+ const branches=Array.isArray(draft.routes)?draft.routes:[];
+ if(wrongChoices.every(({choice})=>branches.some(branch=>branch?.choice===choice&&Array.isArray(branch.scenes)&&branch.scenes.length===4
+   &&branch.scenes.every(line=>line&&['pik','lea','mir'].includes(line.speaker)&&typeof line.line==='string'&&line.line.trim()&&line.line.length<=160))))return draft;
+ let tailored=[];
+ try{
+  const result=await answer('lesson_branches',JSON.stringify({question:draft.question,answer:draft.answer,facts:draft.explanation,wrongChoices}));
+  tailored=JSON.parse(result).branches;
+ }catch{}
+ draft.routes=wrongChoices.map(({choice,answer})=>{
+  const branch=tailored.find(item=>item.choice===choice);
+  return {choice,scenes:[
+   storyLine('pik','Ты выбрал: «'+shortLine(answer,80)+'». Проверим эту догадку.','curious','react','speaker'),
+   draft.scenes[1],
+   branch?storyLine('lea',branch.observation,'curious','point','detail'):draft.scenes[2],
+   branch?storyLine('mir',branch.explanation,'calm','speak','speaker'):draft.scenes[3]
+  ]};
+ });
+ return draft;
+}
+
 function user(req){
  if(!prod)return ['local','teacher']
  const [id,role,exp,sig]=(req.headers['x-mirror-session']||'').split('.')
@@ -209,7 +242,7 @@ export const server=createServer(async(req,res)=>{
  }
  if(!configured)fail(503)
  let {kind,prompt}=payload
- if(['pik_film','pik_reply','teacher_lesson_review'].includes(kind))fail(400)
+ if(['pik_film','pik_reply','teacher_lesson_review','lesson_branches'].includes(kind))fail(400)
  if(!Object.hasOwn(instructions,kind)||typeof prompt!=='string'||!prompt.trim())fail(400)
  if(['generation','teacher_lesson'].includes(kind)&&role!=='teacher')fail(403)
  if(!['generation','teacher_lesson'].includes(kind)){
@@ -223,8 +256,9 @@ export const server=createServer(async(req,res)=>{
  busy++;try{
   const content=await answer(kind,prompt)
   if(kind!=='teacher_lesson')return send(200,{content})
-  try{return send(200,{content:await answer('teacher_lesson_review',content),reviewed:true})}
-  catch{return send(200,{content,reviewed:false})}
+  let reviewed=false,draft=JSON.parse(content)
+  try{draft=JSON.parse(await answer('teacher_lesson_review',content));reviewed=true}catch{}
+  return send(200,{content:JSON.stringify(await withPersonalRoutes(draft)),reviewed})
  }finally{busy--}
  }catch(e){const code=e.status||502;send(code,{error:({503:'GigaChat не настроен',429:'Повтори через минуту',403:'Доступ ограничен',401:'Нужен вход'})[code]||'Запрос не выполнен'})}
 })
