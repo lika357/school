@@ -51,6 +51,7 @@ let teacherPass=''
 let teacherReady=false
 let pendingTeacherLink=null
 $('teacher-mode').onclick=()=>{
+ window.activeMirrorMic?.abort();
  teacherReady=!teacherReady
  $('teacher-ai-fields').hidden=teacherReady
  $('teacher-ready-fields').hidden=!teacherReady
@@ -60,7 +61,7 @@ $('teacher-mode').onclick=()=>{
 }
 $('teacher-create').onclick=async()=>{
  pendingTeacherLink=null
- const topic=$('teacher-topic').value.trim().toLowerCase()
+ const topic=$('teacher-topic').value.trim()
  if(!teacherReady){
  if(!topic){$('teacher-error').textContent='Введите или продиктуйте тему задания.';$('teacher-topic').focus();return}
  const status=$('teacher-error')
@@ -73,7 +74,7 @@ $('teacher-create').onclick=async()=>{
  if(!teacherPass){status.textContent='Для генерации нужен код доступа учителя.';return}
  headers['X-Mirror-Session']=teacherPass
  }
- button.disabled=true;status.textContent='Готовим черновик задания…'
+ button.disabled=$('teacher-mode').disabled=true;status.textContent='Готовим черновик задания…'
  try{
  const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'teacher_lesson',prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
 Верни только JSON. title, question, answer, explanation — короткие строки на русском. scenes — ровно 6 объектов {speaker, line}; speaker: pik, lea или mir; line: до 160 символов. Для каждой реплики добавь emotion (confident, curious, surprised, joyful, skeptical, calm), motion (speak, point, step, react, cheer) и camera (speaker, wide, detail). Меняй планы и жесты по смыслу. Для camera=detail покажи, как герои используют реквизит. В диалоге участвуют все трое.
@@ -81,15 +82,15 @@ $('teacher-create').onclick=async()=>{
 3–4: после ответа ученика Лея и Мир сравнивают два условия, показывают наблюдаемое изменение или расчёт. Из их действий понятно, почему версия Пика не сработала.
 5–6: Пик признаёт ошибку с короткой уместной шуткой. Другой герой применяет вывод к новой ситуации. У каждой реплики есть действие, наблюдение или поворот. Избегай приветствий, повторов и длинных определений.
 Добавь prediction {options, correct}, debate {claim, hint, counterQuestion, options, correct}, check {question, hint, explanation, options, correct}. В каждом options ровно три разных коротких русских ответа (до 180 символов), correct — индекс верного с нуля. prediction относится к исходному вопросу. В debate.claim сформулируй ошибочную позицию Пика, в debate.options только один аргумент опровергает её. Подсказка направляет к наблюдению, не выдавая ответ. check.question — другая ситуация на тот же принцип. Возьми новый предмет, другие числа или условие, которых нет в исходном вопросе и в первых четырёх репликах. Не выдавай ответ на проверку до того, как ученик ответит. В check.explanation объясни ответ в одном предложении.
-Добавь routes — две короткие версии объяснения для двух неверных вариантов prediction. Каждая версия: {choice, scenes}, где choice — индекс неверного ответа, scenes — четыре реплики с теми же полями. В первой реплике покажи понятную догадку, во второй предложи конкретную проверку, в третьей покажи, что увидели, в четвёртой объясни простыми словами, почему это важно. Не сообщай правильный ответ в первой реплике. Если сравниваются предметы, явно скажи, что именно у них одинаковое и что отличается.
+Добавь routes из двух объектов {choice, observation, explanation}, по одному на каждый неверный индекс prediction. choice — индекс с нуля. observation — реплика Леи с конкретной проверкой ошибочной догадки, explanation — реплика Мира о результате и причине. Обе до 140 символов. Проверки должны различаться по смыслу. Общую завязку, жесты и монтаж ветки соберёт сайт.
 prop — один уместный реквизит из lamp, beaker, ruler, magnet, book, map, cube, pizza, cart, magnifier. Если ничего не подходит, верни пустую строку. Не выдумывай факты или результаты опытов.
-Тема: `+topic}),signal:AbortSignal.timeout(49000)})
+Тема: `+topic}),signal:AbortSignal.timeout(123000)})
  const result=await response.json()
  if(response.status===401){teacherPass='';throw Error('Код доступа истёк или неверен. Нажмите «Создать» и введите новый код.') }
  if(!response.ok)throw Error(result.error||'GigaChat не вернул черновик.')
  const draft=JSON.parse(result.content)
  if(!MirrorDraft.valid(draft,true))throw Error('В черновике не хватает вариантов ответа, спора с Пиком или новой задачи. Попробуйте создать черновик ещё раз.')
- $('teacher-meta').textContent=result.reviewed?'Черновик GigaChat прошёл повторную проверку':'Черновик GigaChat'
+ $('teacher-meta').textContent=result.source==='catalog'?'Готовый урок по теме':'Черновик GigaChat'
  $('title').textContent=draft.title
  $('prompt').textContent=draft.question
  $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation
@@ -142,7 +143,8 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
  teacherStep('preview')
  }catch(e){
   const connection=e instanceof TypeError||e.name==='TimeoutError'||e.name==='AbortError';
-  status.textContent=connection?'Не удалось подключиться к серверу генерации.':e.message;
+  status.textContent=e.name==='TimeoutError'?'Генерация заняла слишком много времени. Попробуйте ещё раз.':
+   connection?'Не удалось подключиться к серверу генерации.':e.message;
   if(connection&&!local){
    const link=document.createElement('a');
    link.href='http://127.0.0.1:4184/index.html#teacher';
@@ -150,7 +152,7 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
    status.append(document.createElement('br'),link);
   }
  }
- finally{button.disabled=false}
+ finally{button.disabled=$('teacher-mode').disabled=false}
  return
  }
  update()
@@ -169,9 +171,10 @@ $('teacher-confirm').onclick=()=>{
 }
 $('teacher-edit').onclick=$('teacher-new').onclick=()=>teacherStep('input')
 $('teacher-send').onclick=async()=>{if(!navigator.share)return $('share').click();try{await navigator.share({title:$('title').textContent,url:$('url').value})}catch(e){if(e.name!=='AbortError')$('share').click()}}
-MirrorVoice.mount($('teacher-mic'),$('teacher-topic'),{status:$('mic-state'),compact:true})
+MirrorVoice.mount($('teacher-mic'),$('teacher-topic'),{status:$('mic-state')})
 function route(){
  const id=['student','teacher'].includes(location.hash.slice(1))?location.hash.slice(1):'home'
+ if(id!=='teacher')window.activeMirrorMic?.abort();
  document.querySelectorAll('.view,[data-nav]').forEach(x=>x.classList.toggle('active',(x.dataset.nav||x.id)===id))
  scrollTo(0,0)
 }

@@ -21,31 +21,57 @@
     return out;
   }
 
-  function mount(button,input,{status,compact=false}={}){
+  function mount(button,input,{status}={}){
     const hint=status||document.createElement('small');
     hint.classList.add('voice-status');
     hint.setAttribute('role','status');
-    const order=document.createElement('span');
-    order.className='voice-meter';
-    order.hidden=true;
-    order.setAttribute('aria-hidden','true');
-    const dot=document.createElement('span');
-    dot.className='voice-pulse';
+    const widget=document.createElement('div');
+    widget.className='voice-widget';
+    widget.dataset.state='idle';
+    const row=document.createElement('div');
+    row.className='voice-row';
+    const trigger=document.createElement('span');
+    trigger.className='voice-trigger';
+    const title=document.createElement('strong');
+    title.className='voice-title';
+    title.textContent='Диктовка';
+    const meter=document.createElement('div');
+    meter.className='voice-meter';
+    meter.hidden=true;
+    meter.setAttribute('aria-hidden','true');
+    const wave=document.createElement('span');
+    wave.className='voice-wave';
+    const bars=Array.from({length:24},()=>{
+      const bar=document.createElement('i');
+      wave.append(bar);
+      return bar;
+    });
     const elapsed=document.createElement('span');
     elapsed.textContent='0:00';
-    order.append(dot,elapsed);
+    meter.append(wave,elapsed);
     const cancel=document.createElement('button');
     cancel.type='button';
     cancel.className='voice-cancel';
     cancel.textContent='Отменить';
     cancel.hidden=true;
-    const resting=compact?'🎙':'🎙 Надиктовать';
     let job=null;
-    button.textContent=resting;
-    button.setAttribute('aria-label','Начать диктовку');
-    button.setAttribute('aria-pressed','false');
-    button.after(order,cancel);
-    if(!status)cancel.after(hint);
+    button.after(widget);
+    button.classList.add('voice-control');
+    trigger.append(button);
+    row.append(trigger,title,cancel);
+    widget.append(row,meter,hint);
+
+    function setState(state,heading,label,icon){
+      widget.dataset.state=state;
+      title.textContent=heading;
+      button.setAttribute('aria-label',label);
+      button.disabled=state==='starting'||state==='processing';
+      button.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">'+icon+'</svg>';
+    }
+    const micIcon='<rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+    const stopIcon='<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>';
+    setState('idle','Диктовка','Начать диктовку',micIcon);
+    hint.textContent='Нажмите на микрофон и говорите';
 
     function active(session){return job===session}
     function updateText(session,words){
@@ -58,28 +84,65 @@
       clearInterval(session.clock);
       if(window.activeMirrorMic===session)window.activeMirrorMic=null;
       job=null;
-      order.hidden=cancel.hidden=true;
-      button.disabled=false;
-      button.textContent=resting;
-      button.setAttribute('aria-label','Начать диктовку');
-      button.setAttribute('aria-pressed','false');
+      release(session);
+      resetWave(session);
+      meter.hidden=cancel.hidden=true;
+      setState('idle','Диктовка','Начать диктовку',micIcon);
       hint.textContent=message;
+    }
+    function resetWave(session){
+      cancelAnimationFrame(session.frame);
+      widget.style.removeProperty('--voice-energy');
+      for(const bar of bars)bar.style.removeProperty('--voice-height');
     }
     function release(session){
       if(session.stream)session.stream.getTracks().forEach(track=>track.stop());
       session.stream=null;
       if(session.context){session.context.close().catch(()=>{});session.context=null}
     }
+    function listenToLevel(session,source){
+      const analyser=session.context.createAnalyser();
+      analyser.fftSize=1024;
+      source.connect(analyser);
+      const samples=new Float32Array(analyser.fftSize);
+      const levels=Array(bars.length).fill(0);
+      let level=0,last=0;
+      function draw(now){
+        if(!active(session)||session.processing)return;
+        session.frame=requestAnimationFrame(draw);
+        if(!session.recording||now-last<42)return;
+        last=now;
+        analyser.getFloatTimeDomainData(samples);
+        const rms=Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length);
+        const measured=Math.min(1,Math.max(0,(rms-.007)*10));
+        level+=(measured-level)*(measured>level?.7:.3);
+        levels.shift();
+        levels.push(level);
+        widget.style.setProperty('--voice-energy',level.toFixed(3));
+        bars.forEach((bar,i)=>bar.style.setProperty('--voice-height',levels[i].toFixed(3)));
+      }
+      session.frame=requestAnimationFrame(draw);
+    }
+    async function browserLevel(session){
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio||!navigator.mediaDevices?.getUserMedia)return;
+      const context=new Audio();
+      session.context=context;
+      await context.resume();
+      if(!active(session)||session.processing)return;
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!active(session)||session.processing){stream.getTracks().forEach(track=>track.stop());return}
+      session.stream=stream;
+      listenToLevel(session,context.createMediaStreamSource(stream));
+    }
     function onAir(session){
       if(!active(session))return;
       session.recording=true;
       session.started=performance.now();
-      order.hidden=false;
+      meter.hidden=false;
       elapsed.textContent='0:00';
-      button.textContent='■ Стоп';
-      button.setAttribute('aria-label','Остановить диктовку');
-      button.setAttribute('aria-pressed','true');
-      hint.textContent='Микрофон включён.';
+      setState('recording','Идёт запись','Остановить диктовку',stopIcon);
+      hint.textContent='Нажмите на квадрат, чтобы получить текст';
       session.clock=setInterval(()=>{
         const seconds=Math.floor((performance.now()-session.started)/1000);
         elapsed.textContent='0:'+String(seconds).padStart(2,'0');
@@ -90,10 +153,10 @@
       if(!active(session)||session.processing)return false;
       session.processing=true;
       clearInterval(session.clock);
-      button.disabled=true;
-      button.textContent='Распознаём…';
-      button.setAttribute('aria-pressed','false');
-      hint.textContent='Запись остановлена. Распознаём речь.';
+      resetWave(session);
+      meter.hidden=true;
+      setState('processing','Распознаём речь','Распознаём речь',micIcon);
+      hint.textContent='Текст появится в поле ввода';
       return true;
     }
     function microphoneError(error){
@@ -142,7 +205,9 @@
           clearUI(session,words?'Проверь распознанный текст.':'Речь не распознана. Попробуй ещё раз.');
         }catch{clearUI(session,'Не удалось распознать запись. Попробуй ещё раз.')}
       };
-      context.createMediaStreamSource(stream).connect(worklet);
+      const source=context.createMediaStreamSource(stream);
+      source.connect(worklet);
+      listenToLevel(session,source);
       worklet.connect(context.destination);
       onAir(session);
     }
@@ -167,9 +232,13 @@
       recognition.onend=()=>clearUI(session,words?'Проверь распознанный текст.':'Речь не распознана. Попробуй ещё раз.');
       session.stop=()=>{
         if(!processing(session))return;
+        release(session);
         try{recognition.stop()}catch{clearUI(session,'Запись остановлена.')}
       };
-      try{recognition.start()}catch(error){clearUI(session,microphoneError(error.name))}
+      try{
+        recognition.start();
+        if(active(session))browserLevel(session).catch(()=>release(session));
+      }catch(error){clearUI(session,microphoneError(error.name))}
     }
     button.onclick=()=>{
       if(job){job.stop?.();return}
@@ -179,12 +248,12 @@
         if(!active(session))return;
         clearUI(session,'Запись отменена.');
         session.request.abort();
-        release(session);
         try{session.recognition?.abort()}catch{}
         updateText(session,'');
       };
       job=window.activeMirrorMic=session;
       cancel.hidden=false;
+      setState('starting','Диктовка','Подключаем микрофон',micIcon);
       hint.textContent='Подключаем микрофон…';
       if(localSpeech&&navigator.mediaDevices?.getUserMedia&&(window.AudioContext||window.webkitAudioContext)
         &&typeof AudioWorkletNode==='function'){
@@ -194,5 +263,6 @@
     cancel.onclick=()=>job?.abort();
     return button;
   }
+  window.addEventListener('pagehide',()=>window.activeMirrorMic?.abort());
   window.MirrorVoice={mount};
 })();

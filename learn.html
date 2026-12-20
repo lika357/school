@@ -128,15 +128,154 @@ body #task .pik-choices .opts{margin:6px 0}
 @media(max-width:480px){body #task .pik-actions .primary{margin-inline-start:0}body #task .pik-actions button{font-size:.88rem}}
 
 body #task .pik-replies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:min(38vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-body #task .pik-replies:empty{display:none}
+body #task .pik-replies:empty{display:none}</style><style>.voice-widget {
+  --voice-bg: #f0f8f2;
+  --voice-line: #b8d7c3;
+  --voice-ink: #143427;
+  --voice-muted: #446657;
+  --voice-accent: #087c4b;
+  --voice-button: #087345;
+  --voice-icon: #fff;
+  --voice-signal: #49c98b;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 11px 13px;
+  border: 1px solid var(--voice-line);
+  border-radius: 17px;
+  background: var(--voice-bg);
+  color: var(--voice-ink);
+  text-align: left;
+}
 
-body .voice-meter{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:4px 9px;border-radius:20px;background:#ffe8e6;color:#85251d;font-weight:700;font-variant-numeric:tabular-nums}
-body .voice-meter[hidden],body .voice-cancel[hidden],body .voice-status:empty{display:none!important}
-body .voice-pulse{width:9px;height:9px;border-radius:50%;background:#c33030;animation:recording-pulse 1.15s ease-in-out infinite alternate}
-body .voice-status{display:block;color:var(--sub);font-size:.85rem}
-body button[aria-pressed=true][aria-label="Остановить диктовку"]{background:#ffe5e2!important;border-color:#e6877d!important;color:#812619!important}
-@keyframes recording-pulse{to{opacity:.42;transform:scale(.75)}}
-@media(prefers-reduced-motion:reduce){body .voice-pulse{animation:none}}</style>
+[data-theme=dark] .voice-widget {
+  --voice-bg: #10251c;
+  --voice-line: #335e49;
+  --voice-ink: #edfff4;
+  --voice-muted: #aacaba;
+  --voice-accent: #83edb4;
+  --voice-button: #7cebb0;
+  --voice-icon: #0e2d20;
+  --voice-signal: #70ecab;
+}
+
+.voice-widget .voice-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+}
+
+.voice-widget .voice-trigger {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+
+.voice-trigger::before,
+.voice-trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--voice-signal);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-state=recording] .voice-trigger::before {
+  opacity: calc(var(--voice-energy, 0) * .75);
+  transform: scale(calc(1.05 + var(--voice-energy, 0) * .23));
+}
+
+[data-state=recording] .voice-trigger::after {
+  opacity: calc(var(--voice-energy, 0) * .53);
+  transform: scale(calc(1.12 + var(--voice-energy, 0) * .35));
+}
+
+body .voice-widget button.voice-control {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: none;
+  background: var(--voice-button);
+  color: var(--voice-icon);
+}
+
+.voice-title {
+  font-size: .99rem;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+
+body .voice-widget button.voice-cancel {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--voice-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--voice-muted);
+  font: inherit;
+  font-size: .83rem;
+}
+
+.voice-widget .voice-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 9px;
+  padding: 0 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--voice-accent) 9%, transparent);
+  color: var(--voice-accent);
+  font-size: .83rem;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-wave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  height: 32px;
+}
+
+.voice-wave i {
+  flex: 1 1 0;
+  height: calc(3px + var(--voice-height, 0) * 24px);
+  max-width: 5px;
+  border-radius: 9px;
+  background: currentColor;
+  opacity: calc(.5 + var(--voice-height, 0) * .5);
+}
+
+body .voice-widget .voice-status {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--voice-muted);
+  font-size: .82rem;
+  line-height: 1.35;
+}
+
+body .voice-widget [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .voice-trigger::before, .voice-trigger::after { display: none; }
+}</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('mirror-theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}</script></head>
 <body><header><a href="index.html" class="brand"><img src="pik.svg" width="40" alt="">MIRROR</a><span id="topic"></span><button id="switchTheme" type="button" aria-label="Переключить тему">◐</button><button id="expand">На весь экран</button><a href="index.html#student" id="exit">Выйти</a><button id="modeToggle" type="button">Редактор</button><span class="pill dev-only" id="apiState">Автономный режим</span></header><main><div id="steps"></div><div class="top"><label for="episodeSelect">Готовая серия</label><select id="episodeSelect" style="width:auto;flex:1"></select><button id="start" class="primary">Начать с вопроса</button><button class="dev-only" id="history33">Мои открытия</button><button class="dev-only" id="existingCard">Уже есть карточка ошибки</button><button class="dev-only" id="export">Скачать JSON</button><label class="muted dev-only">Импорт JSON <input type="file" id="file" accept=".json,application/json" style="max-width:220px"></label></div><div class="settings"><label><input type="checkbox" id="voice" checked> Голоса героев</label><label><input type="checkbox" id="effects" checked> Звуки</label><label><input type="checkbox" id="quietCamera"> Спокойная камера</label><label class="dev-only">Аудиопакет JSON <input type="file" id="voicePack" accept=".json,application/json"></label></div><div class="layout"><aside class="panel dev-only"><h2 id="title"></h2><p class="muted" id="goal"></p><div class="evidence"><strong id="cardState">Карточка открыта</strong><p id="errorInfo" class="muted"></p></div><div class="bar"><div id="progress"></div></div><div class="list" id="beats"></div><div class="inline"><button id="up">↑</button><button id="down">↓</button><button id="delete">Удалить</button></div><p class="muted">Монтаж: выбери блок, перемести, отредактируй или добавь из библиотеки. Ученик начинает с диагностического вопроса; боковой список предназначен для редактора.</p><div id="notice" role="status" class="muted"></div></aside><section class="panel"><h2 id="now">Просмотр</h2><div class="stage" id="stage"><svg id="screen" viewBox="0 0 960 540" aria-label="Сцена MIRROR"></svg><div class="caption" id="caption"></div></div><div class="controls" id="controls"><button id="rewind" aria-label="С начала сцены">↺ С начала</button><button id="play" aria-label="Смотреть">▶</button><button id="pause">Пауза</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка"><span id="time" class="muted">0:00</span><button class="dev-only" id="next">Следующий блок</button></div><div class="task" id="task" hidden></div><div class="muted dev-only" id="notes"></div><details class="lab dev-only" id="editorDetails"><summary>Конструктор и GigaChat</summary><div class="editor"><div class="split"><div><label>Блок библиотеки</label><select id="library"></select><button id="insert" style="margin-top:7px">Добавить после выбранного</button></div><div><label>Тема новой серии</label><input id="newTopic" value="Тайна двух дат"><label>Класс</label><input id="newGrade" value="6"></div></div><label>ID карточки ошибки (без имени)</label><input id="errorId" value="new_error_01"><label>Исходное задание</label><textarea id="originalTask" placeholder="Задание, где ученик ошибся"></textarea><label>Ответ ученика (без личных данных)</label><textarea id="studentAnswer"></textarea><label>Проверенный эталон ответа</label><textarea id="expectedAnswer"></textarea><label>Проверенные материалы и учебная цель (для новой генерации)</label><textarea id="materials" placeholder="Факты, источники, цель, ожидаемые доказательства"></textarea><div class="inline"><button id="variantCard">Собрать вариацию дробей из карточки</button><button id="planPrompt">Промпт плана</button><button id="episodePrompt">Промпт всей персональной серии</button><button id="blockPrompt">Промпт блока</button><button id="sendPrompt">GigaChat: запрос</button></div><label>Промпт / результат API</label><textarea id="prompt" class="json" aria-label="Промпт GigaChat"></textarea><div class="inline"><button id="copyPrompt">Копировать промпт</button><button id="useResponse">Перенести JSON ответа в редактор</button></div><label>JSON выбранного блока / нового блока</label><textarea id="edit" class="json" spellcheck="false"></textarea><div class="inline"><button id="apply" class="primary">Проверить и заменить блок</button><button id="add">Проверить и добавить блок</button></div><details><summary>JSON всего эпизода и метаданные</summary><textarea id="full" class="json" spellcheck="false"></textarea><button id="applyFull">Проверить и загрузить эпизод</button></details><p class="muted">Импортируется только JSON. Код не исполняется. Новые факты и сценарии требуют проверки преподавателя. Режим редактирования не публикует ничего в существующий сайт.</p></div></details></section></div></main><script>// Set this only after provisioning the authenticated HTTPS gateway.
 const gateway=''
@@ -278,31 +417,57 @@ global.MirrorVisual={Player,validateScene};
     return out;
   }
 
-  function mount(button,input,{status,compact=false}={}){
+  function mount(button,input,{status}={}){
     const hint=status||document.createElement('small');
     hint.classList.add('voice-status');
     hint.setAttribute('role','status');
-    const order=document.createElement('span');
-    order.className='voice-meter';
-    order.hidden=true;
-    order.setAttribute('aria-hidden','true');
-    const dot=document.createElement('span');
-    dot.className='voice-pulse';
+    const widget=document.createElement('div');
+    widget.className='voice-widget';
+    widget.dataset.state='idle';
+    const row=document.createElement('div');
+    row.className='voice-row';
+    const trigger=document.createElement('span');
+    trigger.className='voice-trigger';
+    const title=document.createElement('strong');
+    title.className='voice-title';
+    title.textContent='Диктовка';
+    const meter=document.createElement('div');
+    meter.className='voice-meter';
+    meter.hidden=true;
+    meter.setAttribute('aria-hidden','true');
+    const wave=document.createElement('span');
+    wave.className='voice-wave';
+    const bars=Array.from({length:24},()=>{
+      const bar=document.createElement('i');
+      wave.append(bar);
+      return bar;
+    });
     const elapsed=document.createElement('span');
     elapsed.textContent='0:00';
-    order.append(dot,elapsed);
+    meter.append(wave,elapsed);
     const cancel=document.createElement('button');
     cancel.type='button';
     cancel.className='voice-cancel';
     cancel.textContent='Отменить';
     cancel.hidden=true;
-    const resting=compact?'🎙':'🎙 Надиктовать';
     let job=null;
-    button.textContent=resting;
-    button.setAttribute('aria-label','Начать диктовку');
-    button.setAttribute('aria-pressed','false');
-    button.after(order,cancel);
-    if(!status)cancel.after(hint);
+    button.after(widget);
+    button.classList.add('voice-control');
+    trigger.append(button);
+    row.append(trigger,title,cancel);
+    widget.append(row,meter,hint);
+
+    function setState(state,heading,label,icon){
+      widget.dataset.state=state;
+      title.textContent=heading;
+      button.setAttribute('aria-label',label);
+      button.disabled=state==='starting'||state==='processing';
+      button.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">'+icon+'</svg>';
+    }
+    const micIcon='<rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+    const stopIcon='<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>';
+    setState('idle','Диктовка','Начать диктовку',micIcon);
+    hint.textContent='Нажмите на микрофон и говорите';
 
     function active(session){return job===session}
     function updateText(session,words){
@@ -315,28 +480,65 @@ global.MirrorVisual={Player,validateScene};
       clearInterval(session.clock);
       if(window.activeMirrorMic===session)window.activeMirrorMic=null;
       job=null;
-      order.hidden=cancel.hidden=true;
-      button.disabled=false;
-      button.textContent=resting;
-      button.setAttribute('aria-label','Начать диктовку');
-      button.setAttribute('aria-pressed','false');
+      release(session);
+      resetWave(session);
+      meter.hidden=cancel.hidden=true;
+      setState('idle','Диктовка','Начать диктовку',micIcon);
       hint.textContent=message;
+    }
+    function resetWave(session){
+      cancelAnimationFrame(session.frame);
+      widget.style.removeProperty('--voice-energy');
+      for(const bar of bars)bar.style.removeProperty('--voice-height');
     }
     function release(session){
       if(session.stream)session.stream.getTracks().forEach(track=>track.stop());
       session.stream=null;
       if(session.context){session.context.close().catch(()=>{});session.context=null}
     }
+    function listenToLevel(session,source){
+      const analyser=session.context.createAnalyser();
+      analyser.fftSize=1024;
+      source.connect(analyser);
+      const samples=new Float32Array(analyser.fftSize);
+      const levels=Array(bars.length).fill(0);
+      let level=0,last=0;
+      function draw(now){
+        if(!active(session)||session.processing)return;
+        session.frame=requestAnimationFrame(draw);
+        if(!session.recording||now-last<42)return;
+        last=now;
+        analyser.getFloatTimeDomainData(samples);
+        const rms=Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length);
+        const measured=Math.min(1,Math.max(0,(rms-.007)*10));
+        level+=(measured-level)*(measured>level?.7:.3);
+        levels.shift();
+        levels.push(level);
+        widget.style.setProperty('--voice-energy',level.toFixed(3));
+        bars.forEach((bar,i)=>bar.style.setProperty('--voice-height',levels[i].toFixed(3)));
+      }
+      session.frame=requestAnimationFrame(draw);
+    }
+    async function browserLevel(session){
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio||!navigator.mediaDevices?.getUserMedia)return;
+      const context=new Audio();
+      session.context=context;
+      await context.resume();
+      if(!active(session)||session.processing)return;
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!active(session)||session.processing){stream.getTracks().forEach(track=>track.stop());return}
+      session.stream=stream;
+      listenToLevel(session,context.createMediaStreamSource(stream));
+    }
     function onAir(session){
       if(!active(session))return;
       session.recording=true;
       session.started=performance.now();
-      order.hidden=false;
+      meter.hidden=false;
       elapsed.textContent='0:00';
-      button.textContent='■ Стоп';
-      button.setAttribute('aria-label','Остановить диктовку');
-      button.setAttribute('aria-pressed','true');
-      hint.textContent='Микрофон включён.';
+      setState('recording','Идёт запись','Остановить диктовку',stopIcon);
+      hint.textContent='Нажмите на квадрат, чтобы получить текст';
       session.clock=setInterval(()=>{
         const seconds=Math.floor((performance.now()-session.started)/1000);
         elapsed.textContent='0:'+String(seconds).padStart(2,'0');
@@ -347,10 +549,10 @@ global.MirrorVisual={Player,validateScene};
       if(!active(session)||session.processing)return false;
       session.processing=true;
       clearInterval(session.clock);
-      button.disabled=true;
-      button.textContent='Распознаём…';
-      button.setAttribute('aria-pressed','false');
-      hint.textContent='Запись остановлена. Распознаём речь.';
+      resetWave(session);
+      meter.hidden=true;
+      setState('processing','Распознаём речь','Распознаём речь',micIcon);
+      hint.textContent='Текст появится в поле ввода';
       return true;
     }
     function microphoneError(error){
@@ -399,7 +601,9 @@ global.MirrorVisual={Player,validateScene};
           clearUI(session,words?'Проверь распознанный текст.':'Речь не распознана. Попробуй ещё раз.');
         }catch{clearUI(session,'Не удалось распознать запись. Попробуй ещё раз.')}
       };
-      context.createMediaStreamSource(stream).connect(worklet);
+      const source=context.createMediaStreamSource(stream);
+      source.connect(worklet);
+      listenToLevel(session,source);
       worklet.connect(context.destination);
       onAir(session);
     }
@@ -424,9 +628,13 @@ global.MirrorVisual={Player,validateScene};
       recognition.onend=()=>clearUI(session,words?'Проверь распознанный текст.':'Речь не распознана. Попробуй ещё раз.');
       session.stop=()=>{
         if(!processing(session))return;
+        release(session);
         try{recognition.stop()}catch{clearUI(session,'Запись остановлена.')}
       };
-      try{recognition.start()}catch(error){clearUI(session,microphoneError(error.name))}
+      try{
+        recognition.start();
+        if(active(session))browserLevel(session).catch(()=>release(session));
+      }catch(error){clearUI(session,microphoneError(error.name))}
     }
     button.onclick=()=>{
       if(job){job.stop?.();return}
@@ -436,12 +644,12 @@ global.MirrorVisual={Player,validateScene};
         if(!active(session))return;
         clearUI(session,'Запись отменена.');
         session.request.abort();
-        release(session);
         try{session.recognition?.abort()}catch{}
         updateText(session,'');
       };
       job=window.activeMirrorMic=session;
       cancel.hidden=false;
+      setState('starting','Диктовка','Подключаем микрофон',micIcon);
       hint.textContent='Подключаем микрофон…';
       if(localSpeech&&navigator.mediaDevices?.getUserMedia&&(window.AudioContext||window.webkitAudioContext)
         &&typeof AudioWorkletNode==='function'){
@@ -451,6 +659,7 @@ global.MirrorVisual={Player,validateScene};
     cancel.onclick=()=>job?.abort();
     return button;
   }
+  window.addEventListener('pagehide',()=>window.activeMirrorMic?.abort());
   window.MirrorVoice={mount};
 })();</script><script>/* MIRROR 3.2 — deterministic learning layer, safe bounded variation, no fake AI. */
 let learnerTransferSeen=new Set(),transferAttempt=0,transferWasIndependent=false,learningSerial=0,audioCtx=null;
