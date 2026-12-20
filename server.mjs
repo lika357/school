@@ -11,8 +11,10 @@ const origin=prod?env.MIRROR_ORIGIN:'http://127.0.0.1:'+port
 const chatLine={type:'string',minLength:8,maxLength:155}
 if(prod&&(!/^https:\/\/[\w.-]+$/.test(origin)||(env.GATEWAY_SECRET||'').length<32))throw Error('Configure origin and signed gateway')
 const read=name=>readFileSync(new URL(name,import.meta.url))
-const currentLesson=JSON.parse(read('current-lesson.json'))
-const currentTopic=/(?:^|\n)Тема:\s*(?:ток|электрический ток|электрическая цепь)\s*$/iu
+const teacherCatalog=[
+ [/(?:^|\n)Тема:\s*(?:ток|электрический ток|электрическая цепь)\s*$/iu,JSON.parse(read('current-lesson.json'))],
+ [/(?:^|\n)Тема:\s*(?:сил[ау]\s+кулона|закон\s+кулона)\s*[.!]?\s*$/iu,JSON.parse(read('coulomb-lesson.json'))]
+]
 const schemas=Object.fromEntries(['debate33','diagnosis33','variant'].map(k=>[k,JSON.parse(read(''+k+'.schema.json'))]))
 const filmSchema={type:'object',required:['lines','mood','pace'],properties:{
  lines:{type:'array',minItems:3,maxItems:3,items:chatLine},
@@ -329,8 +331,9 @@ export const server=createServer(async(req,res)=>{
  if(['generation','teacher_lesson'].includes(kind)&&role!=='teacher')fail(403)
  const material=payload.material;
  if(material!==undefined&&(kind!=='teacher_lesson'||typeof material!=='string'||!material.trim()||material.length>materialChars))fail(400,'Проверьте текст материала. Допустимо до 10 000 символов.');
- if(kind==='teacher_lesson'&&!material&&currentTopic.test(prompt)){
-  const draft=structuredClone(currentLesson);
+ const catalogEntry=kind==='teacher_lesson'&&!material&&teacherCatalog.find(([topic])=>topic.test(prompt));
+ if(catalogEntry){
+  const draft=structuredClone(catalogEntry[1]);
   if(!globalThis.MirrorDraft.valid(draft,true)||!withPersonalRoutes(draft))fail(500);
   return send(200,{content:JSON.stringify(draft),source:'catalog'});
  }

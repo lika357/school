@@ -154,16 +154,10 @@ $('teacher-create').onclick=async()=>{
  if(!teacherReady){
  const status=$('teacher-error')
  const material=$('material-text').value.trim()
- if(!$('material-file').hidden&&!material){
-  status.textContent='Проверьте текст материала, замените файл или уберите его.'
-  const field=$('material-preview').hidden?$('teacher-attach'):$('material-text')
-  field.focus()
-  return
- }
  if(!topic&&!material){status.textContent='Введите тему или прикрепите материал.';$('teacher-topic').focus();return}
  creatingLesson=$('teacher-mode').disabled=$('teacher-attach').disabled=$('material-remove').disabled=$('material-text').readOnly=true
  syncTeacherCreate()
- status.textContent='Готовим черновик задания…'
+ status.textContent=!$('material-file').hidden&&!material?'Готовим урок по теме. Текст из файла не добавлен.':'Готовим черновик задания…'
  try{
  const headers=teacherHeaders('application/json')
  const response=await fetch(teacherService+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'teacher_lesson',material:material||undefined,prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
