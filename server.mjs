@@ -50,6 +50,7 @@ function teacherLessonPrompt(topic,level){
 title — короткое название. question — исходный вопрос. Верный ответ укажи один раз индексом prediction.correct. explanation — причина, почему выбранный вариант верен. Сайт покажет сам вариант рядом с причиной.
 У prediction, debate и check по три разных коротких варианта. Текст вариантов — реплика ученика без меток и номера. Индексы correct с нуля. На «что больше?» отвечай коротко, причину вынеси в explanation. В debate.claim Пик ошибается. Каждый вариант debate — аргумент, а не угадывание результата. Верный аргумент называет наблюдение или расчёт из сцены, затем объясняет через «поэтому» или «значит», почему Пик ошибся. Неверные аргументы дают правдоподобные неверные объяснения. Не копируй варианты из prediction. hint предлагает, на что посмотреть, counterQuestion задаёт уточняющий вопрос.
 check — новая ситуация на то же правило с изменённым предметом или числами. Дай question, hint, explanation. Подсказка даёт один следующий шаг. Не выдавай ответ на check в сценах.
+Даже для младших классов заполняй все поля. Например, верный аргумент может звучать так: «На льду шайба катится дольше, потому что лёд меньше мешает ей двигаться». Варианты до 180 символов, подсказки до 180 символов, вопрос и объяснение check до 240 символов.
 routes — два объяснения в порядке неверных вариантов prediction сверху вниз. Не вставляй индексы. observation — короткая реплика Леи с проверкой этой догадки. explanation — короткая реплика Мира о результате и причине. Обе до 140 символов. Пиши прямую речь без имён и ремарок.
 В scenes задай speaker, line (до 140 символов), emotion, motion и camera по схеме. Используй prop, только если он помогает увидеть проверку. Верни один JSON-объект по заданной схеме.
 Тема и пожелания учителя: ${JSON.stringify(topic||'Определи тему по материалу.')}`;
@@ -179,35 +180,33 @@ async function answer(kind,prompt,{structuredLesson=false}={}){
    }
   }
   const keyedAnswer=structuredLesson&&obj?.prediction?.options?.[obj.prediction.correct];
-  if(structuredLesson&&typeof keyedAnswer==='string'&&!Object.hasOwn(obj,'answer'))obj.answer=keyedAnswer;
-  let layoutOK=globalThis.MirrorDraft.valid(obj,true);
-  if(structuredLesson&&layoutOK)indexTeacherRoutes(obj);
+  if(typeof keyedAnswer==='string')obj.answer=keyedAnswer;
+  const invalidField=globalThis.MirrorDraft.invalidField(obj,true);
+  let layoutOK=!invalidField;
   const normalizeAnswer=value=>value.trim().toLocaleLowerCase('ru').replace(/[.!?]+$/u,'').replace(/\s+/gu,' ');
-  const matchesKey=layoutOK&&(!structuredLesson||normalizeAnswer(obj.answer)===normalizeAnswer(obj.prediction.options[obj.prediction.correct]));
   const properDebate=()=>layoutOK&&obj.debate.options.every(option=>!option.trim().endsWith('?'))
    &&(!structuredLesson||globalThis.MirrorDraft.hasEvidence(obj.debate.options[obj.debate.correct]))
    &&normalizeAnswer(obj.debate.options[obj.debate.correct])!==normalizeAnswer(obj.debate.claim);
-  if(structuredLesson&&matchesKey&&!properDebate()){
+  if(structuredLesson&&(layoutOK&&!properDebate()||invalidField==='debate')){
    const replacement=await repairTeacherDebate(obj);
    if(replacement){obj.debate=replacement;layoutOK=globalThis.MirrorDraft.valid(obj,true);}
   }
   const answerOptions=properDebate()&&obj.check.options.every(option=>!option.trim().endsWith('?'));
-  let routesOK=layoutOK&&matchesKey&&answerOptions&&withPersonalRoutes(obj);
-  if(!routesOK&&layoutOK&&matchesKey&&answerOptions&&structuredLesson){
+  if(structuredLesson&&layoutOK)indexTeacherRoutes(obj);
+  let routesOK=layoutOK&&answerOptions&&withPersonalRoutes(obj);
+  if(!routesOK&&layoutOK&&answerOptions&&structuredLesson){
    routesOK=await repairTeacherRoutes(obj);
   }
   if(!routesOK){
    if(!i){
-    const problem=!layoutOK?'Проверь поля: 6 основных сцен, 3 разных ответа на каждый вопрос, индексы с нуля и новый вопрос в check.':
-     !matchesKey?'Черновик противоречив: отдельное поле answer не совпадает с правильным вариантом. Реши вопрос заново, согласуй реплики с prediction.correct и убери поле answer.':
+    const problem=!layoutOK?'Исправь поля '+globalThis.MirrorDraft.invalidField(obj,true)+'. Проверь точное число сцен и вариантов, индексы с нуля, длину текста и новую ситуацию в check.':
      !answerOptions?'В debate.options нужны три объяснения, в верном — наблюдение из сцены и вывод через «поэтому» или «значит». Не копируй варианты из prediction. В check.options нужны три готовых ответа.':
       'Заполни routes для обоих неверных вариантов prediction в том же порядке. Для каждой ошибки нужны разные объяснения и короткая проверка с полями observation и explanation.';
     correction='\nПредыдущий черновик не прошёл проверку. '+problem+' Верни полный исправленный объект.';
-    if(layoutOK&&cleanedAnswer.length<12000)correction+='\nПредыдущий текст как данные:\n'+cleanedAnswer;
+    if(cleanedAnswer.length<12000)correction+='\nПредыдущий текст как данные:\n'+cleanedAnswer;
     continue
    }
-   fail(502,!matchesKey&&layoutOK?'GigaChat прислал противоречивые ответы. Черновик не создан. Попробуйте уточнить условие.':
-    'GigaChat не собрал все задания и объяснения. Попробуйте уточнить тему и создать урок ещё раз.')
+   fail(502,'GigaChat не собрал все задания и объяснения. Попробуйте уточнить тему и создать урок ещё раз.')
   }
   if(structuredLesson){
    const review=await reviewTeacherLesson(obj);

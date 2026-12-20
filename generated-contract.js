@@ -7,7 +7,7 @@
   function hasEvidence(value) {
     if(typeof value!=='string')return false;
     const parts=value.split(/\s+(?:поэтому|значит|из-за этого|потому что|так как|поскольку)[,:]?\s+/iu);
-    return parts.length>1&&parts[0].trim().length>=12&&parts.slice(1).join(' ').trim().length>=12;
+    return parts.length>1&&parts[0].trim().length>=8&&parts.slice(1).join(' ').trim().length>=8;
   }
   function choice(value) {
     return value && Array.isArray(value.options) && value.options.length === 3
@@ -15,17 +15,24 @@
       && new Set(value.options.map(normalized)).size === value.options.length
       && Number.isInteger(value.correct) && value.correct >= 0 && value.correct < value.options.length;
   }
-  function valid(draft, requireChoices = false) {
-    if (!draft || !text(draft.title, 3500) || !['question','answer','explanation'].every(k => text(draft[k], 3500))
-      || !Array.isArray(draft.scenes) || draft.scenes.length !== 6
-      || !draft.scenes.every(line => speakers.includes(line?.speaker) && text(line.line, maxLine))) return false;
+  function invalidField(draft, requireChoices = false) {
+    if (!draft || !text(draft.title, 3500)
+      || !['question','answer','explanation'].every(k => text(draft[k], 3500))) return 'title, question, answer, explanation';
+    if (!Array.isArray(draft.scenes) || draft.scenes.length !== 6
+      || !draft.scenes.every(line => speakers.includes(line?.speaker) && text(line.line, maxLine))) return 'scenes';
     const hasChoices = ['prediction','debate','check'].some(key => Object.hasOwn(draft,key));
-    if (!requireChoices && !hasChoices) return true;
+    if (!requireChoices && !hasChoices) return '';
     const {prediction,debate,check}=draft;
-    return text(draft.title, 140) && choice(prediction) && choice(debate) && choice(check)
-      && text(debate.claim, 240) && text(debate.hint, 200) && text(debate.counterQuestion, 200)
-      && text(check.question, 240) && normalized(check.question) !== normalized(draft.question)
-      && text(check.explanation, 240) && text(check.hint, 180);
+    if (!text(draft.title, 140)) return 'title';
+    if (!choice(prediction)) return 'prediction';
+    if (!choice(debate) || !text(debate.claim, 240) || !text(debate.hint, 200) || !text(debate.counterQuestion, 200)) return 'debate';
+    if (!choice(check) || !text(check.question, 240) || normalized(check.question) === normalized(draft.question)
+      || !text(check.explanation, 240) || !text(check.hint, 180)) return 'check';
+    return '';
+  }
+
+  function valid(draft, requireChoices = false) {
+    return !invalidField(draft, requireChoices);
   }
 
   function normalize(draft) {
@@ -45,5 +52,5 @@
     }
     return draft;
   }
-  globalThis.MirrorDraft = { valid, normalize, hasEvidence };
+  globalThis.MirrorDraft = { valid, invalidField, normalize, hasEvidence };
 })();

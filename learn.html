@@ -122,7 +122,8 @@ body #task .pik-composer p:empty,body #task .pik-actions small:empty{display:non
 body #task .pik-choices .opts{display:grid;grid-template-columns:1fr;margin:8px 0 0}
 body #task .pik-choices button{display:flex;align-items:baseline;gap:8px;text-align:left;overflow-wrap:anywhere}
 body #task .pik-reply-number{flex:none;color:var(--sub);font-variant-numeric:tabular-nums}
-body #task .pik-free{border-top:1px solid var(--line);padding-top:9px}
+body #task .pik-choices{border-top:1px solid var(--line);padding-top:9px}
+body #task .pik-choices summary{cursor:pointer;padding:8px 0;font-weight:650}
 body #task .pik-free textarea{margin-top:8px}
 [data-theme=dark] body #task .pik-bubble,[data-theme=dark] body #task .pik-hint{background:#1d4434;color:#ecfff4;border-color:#4a745e}
 [data-theme=dark] body #task .from-student .pik-bubble{background:#245541}
@@ -1309,11 +1310,9 @@ if(b.type==='debate'){
  const actions=el('div',undefined,'pik-actions');
  const status=el('p','','muted');
  status.setAttribute('role','status');
- const voiceHint='Можно сказать «вариант два» и нажать «Отправить Пику».';
- status.textContent=api?'Можно объяснить своими словами или назвать номер ответа.':voiceHint;
  let busy=false;
- const choices=el('div',undefined,'pik-choices');
- choices.append(el('strong','Что ответишь Пику?'));
+ const choices=el('details',undefined,'pik-choices');
+ choices.append(el('summary','Выбрать готовый ответ'));
  const choiceList=el('div',undefined,'opts');
  const replies=b.proofOptions.map((value,i)=>{
   const reply=btn(value,()=>sendReply(i));
@@ -1366,13 +1365,15 @@ if(b.type==='debate'){
   if(ordinal){
    const number=/^\d$/u.test(ordinal)?Number(ordinal)-1:ordinals.findIndex(words=>words.includes(ordinal));
    if(number>=0&&number<replies.length){sendReply(number);return;}
-   status.textContent='Назови номер одного из вариантов выше.';
+   choices.open=true;
+   status.textContent='Назови номер одного из вариантов ниже.';
    return;
   }
   const selected=b.proofOptions.findIndex(option=>normalize(option)===normalized);
   if(selected>=0){sendReply(selected);return}
   if(!api){
-   status.textContent='Свободный ответ сейчас недоступен. Назови номер реплики или нажми на неё выше.';
+   choices.open=true;
+   status.textContent='Пик сейчас не может проверить свободный ответ. Выбери вариант ниже или продиктуй его номер.';
    return;
   }
   const s=serial;
@@ -1403,7 +1404,8 @@ if(b.type==='debate'){
    else if(full.nextQuestion&&full.nextQuestion!==reply.line)message('pik',full.nextQuestion);
   }catch{
    if(s!==serial)return;
-   status.textContent='Свободный ответ сейчас недоступен. Можно нажать на готовую реплику выше.';
+   choices.open=true;
+   status.textContent='Пик сейчас не может проверить свободный ответ. Можно выбрать готовый ответ ниже.';
    input.value=answer;
   }finally{
    busy=false;
@@ -1416,12 +1418,11 @@ if(b.type==='debate'){
  input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendArgument()}
  });
- composer.append(choices);
- const free=el('details',undefined,'pik-free');
+ const free=el('div',undefined,'pik-free');
  micField(input,actions,{beforeStart:()=>{player.pause();speechCancel()}});
  actions.append(send);
- free.append(el('summary','Ответить голосом или текстом'),input,actions,status);
- composer.append(free);
+ free.append(el('strong','Ответь голосом или текстом'),input,actions,status);
+ composer.append(free,choices);
  message('pik',b.claim,thread);
  thread.append(helpRow,messages);
  controls.append(thread,composer);
@@ -1477,7 +1478,7 @@ window.MirrorStudio={validateDiagnosis33,projectDebate33,mechanic33,routeEpisode
   function hasEvidence(value) {
     if(typeof value!=='string')return false;
     const parts=value.split(/\s+(?:поэтому|значит|из-за этого|потому что|так как|поскольку)[,:]?\s+/iu);
-    return parts.length>1&&parts[0].trim().length>=12&&parts.slice(1).join(' ').trim().length>=12;
+    return parts.length>1&&parts[0].trim().length>=8&&parts.slice(1).join(' ').trim().length>=8;
   }
   function choice(value) {
     return value && Array.isArray(value.options) && value.options.length === 3
@@ -1485,17 +1486,24 @@ window.MirrorStudio={validateDiagnosis33,projectDebate33,mechanic33,routeEpisode
       && new Set(value.options.map(normalized)).size === value.options.length
       && Number.isInteger(value.correct) && value.correct >= 0 && value.correct < value.options.length;
   }
-  function valid(draft, requireChoices = false) {
-    if (!draft || !text(draft.title, 3500) || !['question','answer','explanation'].every(k => text(draft[k], 3500))
-      || !Array.isArray(draft.scenes) || draft.scenes.length !== 6
-      || !draft.scenes.every(line => speakers.includes(line?.speaker) && text(line.line, maxLine))) return false;
+  function invalidField(draft, requireChoices = false) {
+    if (!draft || !text(draft.title, 3500)
+      || !['question','answer','explanation'].every(k => text(draft[k], 3500))) return 'title, question, answer, explanation';
+    if (!Array.isArray(draft.scenes) || draft.scenes.length !== 6
+      || !draft.scenes.every(line => speakers.includes(line?.speaker) && text(line.line, maxLine))) return 'scenes';
     const hasChoices = ['prediction','debate','check'].some(key => Object.hasOwn(draft,key));
-    if (!requireChoices && !hasChoices) return true;
+    if (!requireChoices && !hasChoices) return '';
     const {prediction,debate,check}=draft;
-    return text(draft.title, 140) && choice(prediction) && choice(debate) && choice(check)
-      && text(debate.claim, 240) && text(debate.hint, 200) && text(debate.counterQuestion, 200)
-      && text(check.question, 240) && normalized(check.question) !== normalized(draft.question)
-      && text(check.explanation, 240) && text(check.hint, 180);
+    if (!text(draft.title, 140)) return 'title';
+    if (!choice(prediction)) return 'prediction';
+    if (!choice(debate) || !text(debate.claim, 240) || !text(debate.hint, 200) || !text(debate.counterQuestion, 200)) return 'debate';
+    if (!choice(check) || !text(check.question, 240) || normalized(check.question) === normalized(draft.question)
+      || !text(check.explanation, 240) || !text(check.hint, 180)) return 'check';
+    return '';
+  }
+
+  function valid(draft, requireChoices = false) {
+    return !invalidField(draft, requireChoices);
   }
 
   function normalize(draft) {
@@ -1515,7 +1523,7 @@ window.MirrorStudio={validateDiagnosis33,projectDebate33,mechanic33,routeEpisode
     }
     return draft;
   }
-  globalThis.MirrorDraft = { valid, normalize, hasEvidence };
+  globalThis.MirrorDraft = { valid, invalidField, normalize, hasEvidence };
 })();</script><script>const n=Number(params.get('lesson')??1)
 const num=[0,1,2].includes(n)?n:1
 let publishedVoiceActive=false
