@@ -263,7 +263,23 @@ function openGeneratedLesson(data){
      else void playPersonalStory(choice,explanation,next);
     },true);
     buttons.replaceChildren(next);
-    next.focus();
+    if(choice!==null&&$('voice').checked){
+     stopMic();
+     speechCancel();
+     const clip=correct?'correct':'incorrect';
+     const audio=new Audio('voice-clips/pik-verdict-'+clip+'.mp3');
+     recordedAudio=audio;
+     next.disabled=true;
+     const unlock=()=>{
+      clearTimeout(timeout);
+      if(recordedAudio===audio){audio.pause();recordedAudio=null;}
+      next.disabled=false;
+      if(next.isConnected)next.focus();
+     };
+     const timeout=setTimeout(unlock,3500);
+     audio.addEventListener('ended',unlock,{once:true});
+     audio.play().catch(unlock);
+    }else next.focus();
     return;
    }
    if(selected.value==='unsure'){
