@@ -288,12 +288,12 @@ if(b.type==='debate'){
   if(done||busy||attempts>=3)return;
   stopMic();
   const correct=choice===b.proofCorrect;
-  const line=correct?'Мрр, убедил! '+b.proofSuccess:
-   attempts?'Мрр, проверим ещё одну вещь. '+b.hint:'Хм, давай ещё проверим. '+b.counterQuestion;
+  const line=correct?'Верно! '+b.proofSuccess:
+   'Пока неверно. '+(attempts?b.hint:b.counterQuestion);
   const answer=b.proofOptions[choice];
   message('student',answer);
   message('pik',line);
-  cat(line,correct?'accepted':'incorrect',correct?b.proofSuccess:b.hint);
+  speakAnswerVerdict(correct);
   input.value='';
   if(correct){
    finishChat('Пик согласился с твоим объяснением.',hintUsed?'assisted':'correct');

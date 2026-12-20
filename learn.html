@@ -867,6 +867,11 @@ function formProbe(q,cb){
   const correct=!skip&&q.validate(values);
   probes.push({question:q.question,correct,...(skip?{skipped:true}:{})});
   cb(correct,values);
+  if(!skip){
+   const prefix=correct?'Верно!':'Пока неверно.';
+   if(!/^✓?\s*Верно!|^Пока неверно\./.test(feedback.textContent))fb(correct?'correct':'incorrect',prefix+' '+feedback.textContent);
+   speakAnswerVerdict(correct);
+  }
  }
  const go=btn('Проверить ответ',()=>submit(false),true);
  const skipButton=btn('Не знаю',()=>submit(true));
@@ -902,7 +907,7 @@ function clarify(){
 pageStep('Ход мысли');follow.append(el('h3','Как ты сравнивал дроби?'),el('p','Твой ответ — «'+labels[chosen]+'». Выбери самый близкий способ.'));let opts=[['numerator','Смотрю только на верхние числа'],['denominator','Смотрю только на нижние числа'],['equivalence','Путаюсь, когда дробь записывают иначе'],['foundation','Пока не понимаю, что означают числа'],['slip','Случайно выбрал / хочу перепроверить'],['uncertain','Другая причина / не знаю']];if(diagnosticResult?.modelSuggestion){let k=diagnosticResult.modelSuggestion.strategy;opts.sort((a,b)=>Number(b[0]===k)-Number(a[0]===k));}opts.forEach(([key,label])=>follow.append(btn(label,()=>{if(key==='foundation'){formProbe(transferChoices33({question:'Пиццу разделили на 5 равных кусков и взяли 2. Какая это часть пиццы?',validate:v=>number33(v[0])===2&&number33(v[1])===5},1,[[2,5],[5,2],[2,2]],v=>v.join('/')),ok=>launch(ok?'uncertain':'foundation',ok?'hypothesis':'confirmed_by_probe'));return}if(key==='slip'){formProbe(fracFields33(newPair33(pair,1)),ok=>ok?mastered('На новой задаче ты подтвердил понимание.'):launch('uncertain','hypothesis'));return}if(key==='uncertain'){launch(key,'insufficient_information');return}let p=key==='equivalence'?[[2,3],[4,6]]:DATA.strategies[key].pair;let probe=transferChoices33({question:`Сравни ${text33(p)}. Выбери верный знак.`,validate:v=>rel33(v[0])===cmp33(p)},0,[['>'],['<'],['=']],([sign])=>p[0].join('/')+' '+sign+' '+p[1].join('/'));formProbe(probe,(ok,vals)=>{let expected=key==='equivalence'?['<','>'].includes(rel33(vals[0])):rel33(vals[0])===DATA.strategies[key].wrong;launch(!ok&&expected?key:'uncertain',!ok&&expected?'confirmed_by_probe':'hypothesis')})})));}
 async function decide(){if(chosen===null){let match=reason.value.match(/(\d+)\s*\/\s*(\d+)\s*([<>=])\s*(\d+)\s*\/\s*(\d+)/);if(m==='fraction'&&match){let x=[[+match[1],+match[2]],[+match[4],+match[5]]],r=match[3];if(JSON.stringify(x)===JSON.stringify(pair.slice().reverse())){r=r==='<'?'>':r==='>'?'<':'=';x=x.reverse()}if(JSON.stringify(x)===JSON.stringify(pair))chosen=r==='>'?0:r==='<'?1:2}}
 let aiSuggestion=null;if(api&&chosen!==correct&&reason.value.trim()){submit.disabled=true;reason.disabled=true;options.querySelectorAll('button').forEach(x=>x.disabled=true);try{let answer=JSON.parse(await ask(pretty({question,labels,studentExplanation:reason.value,correctSelection:correct,selected:chosen}),'diagnosis33'));if(stamp!==diagnosisRun33||!diagnosticActive)return;validateDiagnosis33(answer);if(chosen===null)chosen=answer.selection;aiSuggestion=answer;fb('uncertain','Проверим предполагаемую причину на коротком задании.')}catch{if(stamp!==diagnosisRun33||!diagnosticActive)return;if(chosen===null){submit.disabled=false;reason.disabled=false;options.querySelectorAll('button').forEach(x=>x.disabled=false);fb('uncertain','ИИ не смог однозначно определить ответ. Выбери вариант или запиши сравнение.');return}}}
-if(chosen===null){fb('uncertain','Выбери вариант ответа. Смысл произвольного текста без ИИ не оценивается.');return}lock();diagnosticResult={episodeId:original.id,selection:chosen,verdict:chosen===correct?'unconfirmed':'incorrect',confidence:'insufficient_information',route:'clarify',scope:'local_demo_not_server',modelSuggestion:aiSuggestion?{strategy:aiSuggestion.strategy,confidence:aiSuggestion.confidence}:null};if(chosen===correct){fb('partial','Верно! Попробуй ещё один пример без подсказки.');if(m==='fraction')formProbe(fracFields33(newPair33(pair,0)),ok=>ok?mastered('Ты самостоятельно обосновал новое сравнение.'):clarify());else clarify()}else{fb(chosen===3?'uncertain':'incorrect','Проверим, где возникло затруднение.');clarify()}}
+if(chosen===null){fb('uncertain','Выбери вариант ответа. Смысл произвольного текста без ИИ не оценивается.');return}lock();diagnosticResult={episodeId:original.id,selection:chosen,verdict:chosen===correct?'unconfirmed':'incorrect',confidence:'insufficient_information',route:'clarify',scope:'local_demo_not_server',modelSuggestion:aiSuggestion?{strategy:aiSuggestion.strategy,confidence:aiSuggestion.confidence}:null};if(chosen===correct){fb('correct','Верно! Попробуй ещё один пример без подсказки.');speakAnswerVerdict(true);if(m==='fraction')formProbe(fracFields33(newPair33(pair,0)),ok=>ok?mastered('Ты самостоятельно обосновал новое сравнение.'):clarify());else clarify()}else{fb(chosen===3?'uncertain':'incorrect',chosen===3?'Проверим вместе с Пиком.':'Пока неверно. Проверим, где возникло затруднение.');if(chosen!==3)speakAnswerVerdict(false);clarify()}}
 if(m==='fraction')root.append(btn('Другой пример с дробями',()=>{let p=newPair33(pair,variantIndex33++);episode=fractionVariant(p,'Не отвечал','Причина не установлена');showDiagnosis()}));}
 
 function fractionAnswerOptions(pair,attempt){
@@ -970,7 +975,7 @@ function transferQuestion(e,attempt){let m=mechanic33(e),step=Math.floor(attempt
  }
 throw Error('Для этой серии нет проверенного модуля переноса.');}
 function resetLearningRun(){transferAttempt=0;transferWasIndependent=false;learningSerial++;skillPass33=0;reviewMode33=null}
-function runTransfer(b){resetStep();let root=$('task');root.replaceChildren();let q;try{for(let i=0;i<30;i++){q=transferQuestion(episode,transferAttempt++);if(!learnerTransferSeen.has(q.key))break}}catch(e){root.append(el('h3','Не удалось проверить навык'),el('p',e.message));return}let fresh=!learnerTransferSeen.has(q.key);learnerTransferSeen.add(q.key);root.append(el('h3',`Последняя миссия · ${skillPass33+1}/2`),el('p',q.question),el('p','Нужны две новые самостоятельные проверки подряд. Подсказка не засчитывается.','muted'));let grid=el('div',undefined,'formgrid'),input=transferField33(grid,q);root.append(grid);let fb=el('div','','feedback');fb.setAttribute('role','status');let foot=el('div',undefined,'inline');root.append(fb,foot);let finished=false;function stop(){root.replaceChildren(fb,foot);resetStep();finished=true;input.disabled=true}function retry(kind){if(activeCard){activeCard.transferAttempts=(activeCard.transferAttempts||0)+1;if(kind==='assisted')activeCard.helpCount=(activeCard.helpCount||0)+1}stop();skillPass33=0;fb.className='feedback verdict '+kind;fb.textContent=q.explain+' Следующая задача будет другой.';foot.replaceChildren(btn('Новая задача',()=>runTransfer(b),true),btn('Закончить пока',()=>{logs.push({id:b.id,mode:'assisted',detail:'Навык не подтвержден',independent:false});finish()}))}foot.append(btn('Проверить',()=>{if(finished)return;if(!input.value){fb.textContent='Выбери ответ из списка.';return}const answer=q.options[Number(input.value)];if(!q.validate(answer)||!fresh){retry('incorrect');return}if(activeCard)activeCard.transferAttempts=(activeCard.transferAttempts||0)+1;stop();skillPass33++;fb.className='feedback verdict correct';fb.textContent='✓ Верно! '+q.explain;effectSound('success');if(skillPass33<2)foot.replaceChildren(btn('Ещё одна самостоятельная задача',()=>runTransfer(b),true));else{transferWasIndependent=true;foot.replaceChildren(btn('Завершить приключение',()=>completed(b,'correct','Две независимые задачи, последняя '+q.key,true),true))}},true),btn('Нужна подсказка',()=>{if(!finished){retry('assisted');speakLessonHint(q.explain)}}));}
+function runTransfer(b){resetStep();let root=$('task');root.replaceChildren();let q;try{for(let i=0;i<30;i++){q=transferQuestion(episode,transferAttempt++);if(!learnerTransferSeen.has(q.key))break}}catch(e){root.append(el('h3','Не удалось проверить навык'),el('p',e.message));return}let fresh=!learnerTransferSeen.has(q.key);learnerTransferSeen.add(q.key);root.append(el('h3',`Последняя миссия · ${skillPass33+1}/2`),el('p',q.question),el('p','Нужны две новые самостоятельные проверки подряд. Подсказка не засчитывается.','muted'));let grid=el('div',undefined,'formgrid'),input=transferField33(grid,q);root.append(grid);let fb=el('div','','feedback');fb.setAttribute('role','status');let foot=el('div',undefined,'inline');root.append(fb,foot);let finished=false;function stop(){root.replaceChildren(fb,foot);resetStep();finished=true;input.disabled=true}function retry(kind){if(activeCard){activeCard.transferAttempts=(activeCard.transferAttempts||0)+1;if(kind==='assisted')activeCard.helpCount=(activeCard.helpCount||0)+1}stop();skillPass33=0;fb.className='feedback verdict '+kind;fb.textContent=(kind==='incorrect'?'Пока неверно. ':'')+q.explain+' Следующая задача будет другой.';foot.replaceChildren(btn('Новая задача',()=>runTransfer(b),true),btn('Закончить пока',()=>{logs.push({id:b.id,mode:'assisted',detail:'Навык не подтвержден',independent:false});finish()}))}foot.append(btn('Проверить',()=>{if(finished)return;if(!input.value){fb.textContent='Выбери ответ из списка.';return}const answer=q.options[Number(input.value)];if(!q.validate(answer)||!fresh){retry('incorrect');speakAnswerVerdict(false);return}if(activeCard)activeCard.transferAttempts=(activeCard.transferAttempts||0)+1;stop();skillPass33++;fb.className='feedback verdict correct';fb.textContent='✓ Верно! '+q.explain;speakAnswerVerdict(true);if(skillPass33<2)foot.replaceChildren(btn('Ещё одна самостоятельная задача',()=>runTransfer(b),true));else{transferWasIndependent=true;foot.replaceChildren(btn('Завершить приключение',()=>completed(b,'correct','Две независимые задачи, последняя '+q.key,true),true))}},true),btn('Нужна подсказка',()=>{if(!finished){retry('assisted');speakLessonHint(q.explain)}}));}
 function finish(){finish32();if(!cardResult||diagnosticResult?.route==='next_task')return;let entry={...activeCard,checks:cardResult.checks,hints:(activeCard?.helpCount||0)+logs.filter(l=>l.mode==='assisted').length,skill:episode.errorCard.skill,episodeId:episode.id,cardId:episode.errorCard.id,status:cardResult.status,mechanic:mechanic33(episode),strategy:diagnosticResult?.strategy||'uncertain',confidence:diagnosticResult?.confidence||'hypothesis',checkedAt:new Date().toISOString(),nextReviewAt:cardResult.nextReviewAt,independentChecks:skillPass33,attemptKeys:[...learnerTransferSeen].slice(-60),originalPair:mechanic33(episode)==='fraction'?fractionPair(episode):null};saveHist33(entry)}
 function historyPanel33(){stopMic();serial++;diagnosisRun33++;player.pause();speechCancel();running=false;eligible=false;diagnosticActive=false;$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('now').textContent='Мои открытия';let root=$('task');root.replaceChildren(el('h3','История навыков на этом устройстве'),el('p','Без имени. '+(serverHistory33?'Локальный файл в папке настроек приложения.':'Локальное хранилище браузера.'),'muted'));if(!hist33.length)root.append(el('p','Пока нет завершённых приключений.'));[...new Map(hist33.map(h=>[h.cardId,h])).values()].reverse().forEach(h=>{let row=el('div',undefined,'evidence');row.append(el('strong',h.skill),el('p',h.status==='confirmed_demo'?'Предварительно освоено':'Нужна тренировка'),el('small',h.nextReviewAt?'Повторение: '+new Date(h.nextReviewAt).toLocaleDateString('ru-RU'):'Карточка открыта'));root.append(row);if(h.status==='confirmed_demo'&&h.nextReviewAt){let due=Date.parse(h.nextReviewAt)<=Date.now();let button=btn(due?'Проверить сохранение навыка':'Повторить сейчас',()=>review33(h));row.append(button)}});root.append(btn('Скачать историю',()=>downloadJSON(hist33,'mirror_history.json')),btn('Очистить историю',()=>{if(confirm('Удалить локальную историю?')){hist33=[];persist33();historyPanel33()}}),btn('Назад к диагностике',showDiagnosis,true));}
 function review33(h){resetStep();let e=copy(DATA.episodes.find(x=>mechanic33(x)===h.mechanic));if(!e)return;try{if(h.mechanic==='fraction'&&h.originalPair)e=fractionVariant(h.originalPair,'Повторение','Повторение');let q,base=Math.floor(Date.now()/86400000)%9+4,used=new Set(h.attemptKeys||[]);for(let i=0;i<30;i++){q=transferQuestion(e,base+i);if(!used.has(q.key))break}if(used.has(q.key))throw Error('Нет новой проверенной задачи.');let root=$('task');root.replaceChildren(el('h3','Повторение без подсказок'),el('p',q.question));const field=transferField33(root,q);root.append(btn('Проверить',()=>{if(!field.value){field.focus();return}let ok=q.validate(q.options[Number(field.value)]),date=Date.now();saveHist33({...h,status:ok?'confirmed_demo':'open',checkedAt:new Date(date).toISOString(),nextReviewAt:ok?new Date(date+7*86400000).toISOString():null,attemptKeys:[...used,q.key].slice(-60),review:true});root.replaceChildren(el('h3',ok?'✓ Навык сохранён':'Нужно повторить'),el('p',q.explain),btn('Назад к открытиям',historyPanel33,true))},true));}catch(e){root.replaceChildren(el('p',e.message),btn('Назад',historyPanel33))}}
@@ -1344,12 +1349,12 @@ if(b.type==='debate'){
   if(done||busy||attempts>=3)return;
   stopMic();
   const correct=choice===b.proofCorrect;
-  const line=correct?'Мрр, убедил! '+b.proofSuccess:
-   attempts?'Мрр, проверим ещё одну вещь. '+b.hint:'Хм, давай ещё проверим. '+b.counterQuestion;
+  const line=correct?'Верно! '+b.proofSuccess:
+   'Пока неверно. '+(attempts?b.hint:b.counterQuestion);
   const answer=b.proofOptions[choice];
   message('student',answer);
   message('pik',line);
-  cat(line,correct?'accepted':'incorrect',correct?b.proofSuccess:b.hint);
+  speakAnswerVerdict(correct);
   input.value='';
   if(correct){
    finishChat('Пик согласился с твоим объяснением.',hintUsed?'assisted':'correct');
@@ -1616,6 +1621,18 @@ async function openVoicedLesson(reference){
  }
 }
 
+function speakAnswerVerdict(correct){
+ if(!$('voice').checked)return;
+ stopMic();
+ speechCancel();
+ const clip=correct?'correct':'incorrect';
+ const audio=new Audio('voice-clips/pik-verdict-'+clip+'.mp3');
+ recordedAudio=audio;
+ const release=()=>{if(recordedAudio===audio)recordedAudio=null};
+ audio.addEventListener('ended',release,{once:true});
+ audio.play().catch(release);
+}
+
 function openGeneratedLesson(data){
  let draft=data??JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
  if(draft?.title==='Закон отражения сил'&&draft.question?.startsWith('Как ты думаешь, куда полетит мяч, если ударить по нему сильно снизу вверх')){
@@ -1796,23 +1813,8 @@ function openGeneratedLesson(data){
      else void playPersonalStory(choice,explanation,next);
     },true);
     buttons.replaceChildren(next);
-    if(choice!==null&&$('voice').checked){
-     stopMic();
-     speechCancel();
-     const clip=correct?'correct':'incorrect';
-     const audio=new Audio('voice-clips/pik-verdict-'+clip+'.mp3');
-     recordedAudio=audio;
-     next.disabled=true;
-     const unlock=()=>{
-      clearTimeout(timeout);
-      if(recordedAudio===audio){audio.pause();recordedAudio=null;}
-      next.disabled=false;
-      if(next.isConnected)next.focus();
-     };
-     const timeout=setTimeout(unlock,3500);
-     audio.addEventListener('ended',unlock,{once:true});
-     audio.play().catch(unlock);
-    }else next.focus();
+    if(choice!==null)speakAnswerVerdict(correct);
+    next.focus();
     return;
    }
    if(selected.value==='unsure'){
@@ -1827,18 +1829,17 @@ function openGeneratedLesson(data){
    }
    const correct=Number(selected.value)===question.correct;
    output.className='feedback verdict '+(correct?'correct':'incorrect');
-   output.textContent=correct?question.explanation:'Попробуй другой вариант. '+question.hint;
+   output.textContent=correct?'Верно! '+question.explanation:'Пока неверно. Попробуй другой вариант. '+question.hint;
    if(correct){
     choices.disabled=true;
     buttons.replaceChildren(fastTrack?btn('Завершить урок',finish,true):btn('Посмотреть финал',advance,true));
-    reaction({speaker:'lea',line:short(question.explanation,230),verdict:'accepted',camera:'right',emotion:'realize',reason:'Самостоятельная проверка'});
    }else{
     if(fastTrack&&!buttons.lastElementChild.classList.contains('watch-lesson')){
      const watch=btn('Разобраться с Пиком',()=>void playPersonalStory(null,'',watch));
      watch.classList.add('watch-lesson');buttons.append(watch);
     }
-    if(!fastTrack)reaction({speaker:'lea',line:short(question.hint,230),verdict:'partial',camera:'right',emotion:'focus',reason:'Подсказка к проверке'});
    }
+   speakAnswerVerdict(correct);
   },true);
   if(!initial)root.append(btn('Показать подсказку',()=>{
    helpText.hidden=!helpText.hidden;

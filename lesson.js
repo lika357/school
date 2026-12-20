@@ -83,6 +83,18 @@ async function openVoicedLesson(reference){
  }
 }
 
+function speakAnswerVerdict(correct){
+ if(!$('voice').checked)return;
+ stopMic();
+ speechCancel();
+ const clip=correct?'correct':'incorrect';
+ const audio=new Audio('voice-clips/pik-verdict-'+clip+'.mp3');
+ recordedAudio=audio;
+ const release=()=>{if(recordedAudio===audio)recordedAudio=null};
+ audio.addEventListener('ended',release,{once:true});
+ audio.play().catch(release);
+}
+
 function openGeneratedLesson(data){
  let draft=data??JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
  if(draft?.title==='Закон отражения сил'&&draft.question?.startsWith('Как ты думаешь, куда полетит мяч, если ударить по нему сильно снизу вверх')){
@@ -263,23 +275,8 @@ function openGeneratedLesson(data){
      else void playPersonalStory(choice,explanation,next);
     },true);
     buttons.replaceChildren(next);
-    if(choice!==null&&$('voice').checked){
-     stopMic();
-     speechCancel();
-     const clip=correct?'correct':'incorrect';
-     const audio=new Audio('voice-clips/pik-verdict-'+clip+'.mp3');
-     recordedAudio=audio;
-     next.disabled=true;
-     const unlock=()=>{
-      clearTimeout(timeout);
-      if(recordedAudio===audio){audio.pause();recordedAudio=null;}
-      next.disabled=false;
-      if(next.isConnected)next.focus();
-     };
-     const timeout=setTimeout(unlock,3500);
-     audio.addEventListener('ended',unlock,{once:true});
-     audio.play().catch(unlock);
-    }else next.focus();
+    if(choice!==null)speakAnswerVerdict(correct);
+    next.focus();
     return;
    }
    if(selected.value==='unsure'){
@@ -294,18 +291,17 @@ function openGeneratedLesson(data){
    }
    const correct=Number(selected.value)===question.correct;
    output.className='feedback verdict '+(correct?'correct':'incorrect');
-   output.textContent=correct?question.explanation:'Попробуй другой вариант. '+question.hint;
+   output.textContent=correct?'Верно! '+question.explanation:'Пока неверно. Попробуй другой вариант. '+question.hint;
    if(correct){
     choices.disabled=true;
     buttons.replaceChildren(fastTrack?btn('Завершить урок',finish,true):btn('Посмотреть финал',advance,true));
-    reaction({speaker:'lea',line:short(question.explanation,230),verdict:'accepted',camera:'right',emotion:'realize',reason:'Самостоятельная проверка'});
    }else{
     if(fastTrack&&!buttons.lastElementChild.classList.contains('watch-lesson')){
      const watch=btn('Разобраться с Пиком',()=>void playPersonalStory(null,'',watch));
      watch.classList.add('watch-lesson');buttons.append(watch);
     }
-    if(!fastTrack)reaction({speaker:'lea',line:short(question.hint,230),verdict:'partial',camera:'right',emotion:'focus',reason:'Подсказка к проверке'});
    }
+   speakAnswerVerdict(correct);
   },true);
   if(!initial)root.append(btn('Показать подсказку',()=>{
    helpText.hidden=!helpText.hidden;
