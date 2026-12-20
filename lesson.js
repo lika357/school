@@ -183,6 +183,7 @@ function openGeneratedLesson(){
   select.setAttribute('aria-label','Выбери ответ');
   select.append(opt('','Выбери ответ'));
   question.options.forEach((value,i)=>select.append(opt(String(i),value)));
+  select.append(opt('unsure','Не знаю'));
   label.append(select);
   const output=el('p','','feedback');
   output.setAttribute('role','status');
@@ -201,6 +202,17 @@ function openGeneratedLesson(){
   }
   const check=btn('Проверить',()=>{
    if(!select.value){output.textContent='Выбери вариант ответа.';select.focus();return;}
+   if(select.value==='unsure'){
+    if(initial)logs.push({id:'generated_prediction',mode:'prediction',detail:'Не знаю'});
+    if(initial||fastTrack)void playPersonalStory(null,'',check);
+    else{
+     helpText.hidden=false;
+     output.className='feedback';
+     output.textContent='Посмотри подсказку и попробуй ещё раз.';
+     reaction({speaker:'lea',line:short(helpText.textContent,230),verdict:'partial',camera:'right',emotion:'focus',reason:'Подсказка к проверке'});
+    }
+    return;
+   }
    if(initial){
     const choice=Number(select.value);
     logs.push({id:'generated_prediction',mode:'prediction',detail:question.options[choice]});
