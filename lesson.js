@@ -4,6 +4,7 @@ let publishedVoiceActive=false
 $('episodeSelect').value=String(num)
 for(const h of hist33)if(Array.isArray(h?.attemptKeys))for(const k of h.attemptKeys)learnerTransferSeen.add(k)
 function boot(){
+ if(params.get('demo')==='pizza'){openGeneratedLesson(juryPizzaLesson());return}
  if(params.has('voiceLesson')){void openVoicedLesson(params.get('voiceLesson'));return}
  if(params.has('task')||location.hash.startsWith('#task=')){openGeneratedLesson();return}
 
@@ -81,6 +82,42 @@ async function openVoicedLesson(reference){
   taskRoot.replaceChildren(el('p','Не удалось загрузить урок и озвучку. Проверьте подключение и повторите попытку.'),
    btn('Повторить',()=>void openVoicedLesson(reference),true));
  }
+}
+
+function juryPizzaLesson(){
+ const line=(speaker,text,emotion='curious',motion='speak')=>({speaker,line:text,emotion,motion,camera:'speaker'});
+ return {
+  title:'Пик и спорные порции',prop:'pizza',
+  question:'Две пиццы одинакового размера. У Пика 3/8 пиццы, у Леи 2/4. У кого порция больше?',
+  answer:'У Леи.',explanation:'Две четверти — это четыре восьмых. Четыре одинаковых куска больше трёх.',
+  prediction:{options:['У Пика.','У Леи.','Порции одинаковые.'],correct:1},
+  scenes:[
+   line('pik','У меня три куска, у Леи два. Кажется, я выиграл!','confident'),
+   line('lea','Подожди. Наши куски разного размера. Разрежем каждую мою четверть пополам?'),
+   line('mir','Одна четверть превращается в две восьмых. Размер порции остаётся прежним.','calm','point'),
+   line('lea','У меня теперь четыре восьмых. У Пика три восьмых. Посмотри, у кого на один кусок больше.','joyful'),
+   line('pik','Хитро! Кусков у Леи стало больше, а пиццы столько же. Теперь вижу, кто выиграл.','surprised','react'),
+   line('mir','А теперь проверь тот же приём на двух одинаковых пирогах.','joyful')
+  ],
+  debate:{
+   claim:'Три куска больше двух. Значит, моя порция больше.',
+   options:['У Леи четыре восьмых, значит, её порция больше трёх восьмых Пика.','У Пика больше кусков, поэтому размер кусков можно не учитывать.','Пиццы одинакового размера, значит, любые порции равны.'],
+   correct:0,hint:'Разрежь каждую четверть пополам. Что теперь можно сравнить?',
+   counterQuestion:'Сколько восьмых получится из двух четвертей?'
+  },
+  routes:[
+   {choice:0,observation:'Посмотри на размер куска. Четверть больше одной восьмой.',
+    explanation:'Две четверти — это четыре восьмых. Четыре одинаковых куска больше трёх.'},
+   {choice:2,observation:'Пиццы одинаковые, но мы взяли разные доли. Сравним куски одного размера.',
+    explanation:'У Леи четыре восьмых, у Пика три. Порция Леи на одну восьмую больше.'}
+  ],
+  check:{
+   question:'Два одинаковых пирога. Слева 1/2 пирога, справа 3/8. Где порция больше?',
+   options:['Слева.','Справа.','Порции одинаковые.'],correct:0,
+   hint:'Половина пирога — это четыре восьмых.',
+   explanation:'Слева четыре восьмых, справа три. Значит, слева порция больше.'
+  }
+ };
 }
 
 function speakAnswerVerdict(correct){
@@ -275,6 +312,10 @@ function openGeneratedLesson(data){
      else void playPersonalStory(choice,explanation,next);
     },true);
     buttons.replaceChildren(next);
+    if(correct&&params.get('demo')==='pizza'){
+     const watch=btn('Посмотреть опыт с Пиком',()=>void playPersonalStory(null,'',watch));
+     buttons.append(watch);
+    }
     if(choice!==null)speakAnswerVerdict(correct);
     next.focus();
     return;
@@ -312,7 +353,23 @@ function openGeneratedLesson(data){
  }
 
  task=b=>{
-  if(b.type==='debate'){renderSharedTask(b);return;}
+  if(b.type==='debate'){
+   renderSharedTask(b);
+   if(params.get('demo')==='pizza'){
+    const diagram=el('figure',undefined,'pizza-demo');
+    diagram.setAttribute('aria-label','Порции после разрезания на восьмые');
+    for(const [label,slices] of [['Пик · 3/8',3],['Лея · 4/8',4]]){
+     const portion=el('div',undefined,'pizza-demo-portion');
+     const pizza=el('span',undefined,'pizza-demo-disc');
+     pizza.style.setProperty('--portion',slices*45+'deg');
+     pizza.setAttribute('aria-hidden','true');
+     portion.append(pizza,el('strong',label));
+     diagram.append(portion);
+    }
+    $('task').prepend(diagram);
+   }
+   return;
+  }
   const root=$('task');
   root.append(el('h3',b.title),el('p',b.prompt));
   if(b.id==='generated_review'&&fastTrack)root.append(el('p','Верно! Реши ещё один пример. Если справишься, урок завершится.','muted'));

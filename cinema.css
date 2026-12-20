@@ -129,3 +129,6 @@ body #task .lesson-choice{display:grid;grid-template-columns:20px minmax(0,1fr);
 body #task .lesson-choice input{width:18px;height:18px;margin:0;padding:0;accent-color:#168553}
 body #task .lesson-choice:has(:checked){border-color:#168553;outline:1px solid #168553;background:var(--soft)}
 body #task .lesson-choice:has(:focus-visible){outline:2px solid #d59845;outline-offset:2px}
+body #task .pizza-demo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
+body #task .pizza-demo-portion{display:grid;justify-items:center;gap:7px;text-align:center}
+body #task .pizza-demo-disc{display:block;width:min(100%,86px);aspect-ratio:1;border:2px solid #a25420;border-radius:50%;background:repeating-conic-gradient(from -1deg,#a25420 0deg 2deg,transparent 2deg 45deg),conic-gradient(#f5ac47 0deg var(--portion),#fff1d2 var(--portion) 360deg)}
