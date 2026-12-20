@@ -185,14 +185,10 @@ function transferChoices33(question,attempt,options,label){
  return {...question,options:options.slice(offset).concat(options.slice(0,offset)),optionLabel:label};
 }
 function transferField33(parent,question){
- const label=el('label','Твой ответ');
- const field=el('select');
- field.setAttribute('aria-label',question.optionLabel?'Выбери ответ':'Выбери сравнение дробей');
- field.append(opt('','Выбери ответ'));
  const format=question.optionLabel??(([sign,left,right])=>left+' '+sign+' '+right);
- question.options.forEach((value,i)=>field.append(opt(String(i),format(value))));
- label.append(field);
- parent.append(label);
+ const title=question.optionLabel?'Твой ответ':'Выбери сравнение дробей';
+ const field=answerCards(title,question.options.map((value,i)=>[String(i),format(value)]));
+ parent.append(field);
  return field;
 }
 function transferQuestion(e,attempt){let m=mechanic33(e),step=Math.floor(attempt/2),kind=attempt%2;if(m==='fraction'){let p=newPair33(fractionPair(e),attempt+2),q=fracFields33(p);let context=kind?'Два одинаковых резервуара заполнены на ':'Две одинаковые шоколадки. Порции: ';q.question=context+text33(p)+'. Выбери верное сравнение с общим знаменателем.';return {key:'f33_'+p.flat().join('_'),...q,options:fractionAnswerOptions(p,attempt)}}

@@ -84,6 +84,23 @@ async function openVoicedLesson(reference){
  }
 }
 
+let answerGroupId=0;
+function answerCards(title,options){
+ const choices=el('fieldset',undefined,'lesson-choices');
+ const name='lesson-answer-'+(++answerGroupId);
+ choices.tabIndex=-1;
+ choices.append(el('legend',title));
+ for(const [value,label] of options){
+  const card=el('label',undefined,'lesson-choice');
+  const radio=el('input');
+  Object.assign(radio,{type:'radio',name,value});
+  card.append(radio,el('span',label));
+  choices.append(card);
+ }
+ Object.defineProperty(choices,'value',{get:()=>choices.querySelector('input:checked')?.value??''});
+ return choices;
+}
+
 function juryPizzaLesson(){
  const line=(speaker,text,emotion='curious',motion='speak')=>({speaker,line:text,emotion,motion,camera:'speaker'});
  return {
@@ -270,15 +287,9 @@ function openGeneratedLesson(data){
   showGenerated('generated_scene_0',true);
  }
  function generatedChoice(root,question,initial){
-  const choices=el('fieldset',undefined,'lesson-choices');
-  choices.append(el('legend','Твой ответ'));
-  [...question.options,'Не знаю'].forEach((value,i)=>{
-   const card=el('label',undefined,'lesson-choice');
-   const radio=el('input');
-   Object.assign(radio,{type:'radio',name:'lesson-answer',value:i===question.options.length?'unsure':String(i)});
-   card.append(radio,el('span',value));
-   choices.append(card);
-  });
+  const choices=answerCards('Твой ответ',[
+   ...question.options.map((label,i)=>[String(i),label]),['unsure','Не знаю']
+  ]);
   root.append(choices);
   const output=el('p','','feedback');
   output.setAttribute('role','status');

@@ -140,6 +140,9 @@ body #task .lesson-choice{display:grid;grid-template-columns:20px minmax(0,1fr);
 body #task .lesson-choice input{width:18px;height:18px;margin:0;padding:0;accent-color:#168553}
 body #task .lesson-choice:has(:checked){border-color:#168553;outline:1px solid #168553;background:var(--soft)}
 body #task .lesson-choice:has(:focus-visible){outline:2px solid #d59845;outline-offset:2px}
+body #task .lesson-choices:focus-visible{outline:2px solid #d59845;outline-offset:4px;border-radius:12px}
+body #task .opts button{min-height:48px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+body #task .opts button[aria-pressed=true]{border-color:#168553;outline:1px solid #168553;background:var(--soft);color:var(--ink)}
 body #task .pizza-demo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
 body #task .pizza-demo-portion{display:grid;justify-items:center;gap:7px;text-align:center}
 body #task .pizza-demo-disc{display:block;width:min(100%,86px);aspect-ratio:1;border:2px solid #a25420;border-radius:50%;background:repeating-conic-gradient(from -1deg,#a25420 0deg 2deg,transparent 2deg 45deg),conic-gradient(#f5ac47 0deg var(--portion),#fff1d2 var(--portion) 360deg)}</style><style>.voice-widget {
@@ -933,14 +936,10 @@ function transferChoices33(question,attempt,options,label){
  return {...question,options:options.slice(offset).concat(options.slice(0,offset)),optionLabel:label};
 }
 function transferField33(parent,question){
- const label=el('label','Твой ответ');
- const field=el('select');
- field.setAttribute('aria-label',question.optionLabel?'Выбери ответ':'Выбери сравнение дробей');
- field.append(opt('','Выбери ответ'));
  const format=question.optionLabel??(([sign,left,right])=>left+' '+sign+' '+right);
- question.options.forEach((value,i)=>field.append(opt(String(i),format(value))));
- label.append(field);
- parent.append(label);
+ const title=question.optionLabel?'Твой ответ':'Выбери сравнение дробей';
+ const field=answerCards(title,question.options.map((value,i)=>[String(i),format(value)]));
+ parent.append(field);
  return field;
 }
 function transferQuestion(e,attempt){let m=mechanic33(e),step=Math.floor(attempt/2),kind=attempt%2;if(m==='fraction'){let p=newPair33(fractionPair(e),attempt+2),q=fracFields33(p);let context=kind?'Два одинаковых резервуара заполнены на ':'Две одинаковые шоколадки. Порции: ';q.question=context+text33(p)+'. Выбери верное сравнение с общим знаменателем.';return {key:'f33_'+p.flat().join('_'),...q,options:fractionAnswerOptions(p,attempt)}}
@@ -1236,19 +1235,15 @@ function completed(b,mode,detail,independent=false){logs.push({id:b.id,mode,deta
 function downloadJSON(obj,name){let url=URL.createObjectURL(new Blob([pretty(obj)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function task(b){if(b.id===episode.errorCard.transferBeatId){if(supportedTransfer(episode)){runTransfer(b);return}const root=$('task');root.append(el('h3','Проверка пока не поддерживается'),el('p','Эту серию можно просмотреть, но автоматически подтвердить навык нельзя.'),btn('Завершить без подтверждения',()=>{eligible=false;finish()},true));return}const root=$('task');root.append(el('h3',b.type==='debate'?'Твой ход':b.title),el('p',b.prompt));const feedback=el('div','','feedback');feedback.setAttribute('role','status');let attempts=0,done=false,hintUsed=false,isTransfer=b.id===episode.errorCard.transferBeatId,wasSeen=isTransfer&&seenTransfers.has(episode.errorCard.id+'|'+b.prompt+'|'+b.options.join('|')); if(isTransfer)seenTransfers.add(episode.errorCard.id+'|'+b.prompt+'|'+b.options.join('|'));const verdict=(state,msg)=>{feedback.className='feedback verdict '+state;feedback.textContent=({correct:'✓ Верно!',partial:'◐ Почти правильно',incorrect:'↻ Пока неверно',uncertain:'? Давай разберёмся',assisted:'Разбор с помощью',manual:'Ручная проверка',pending:'Проверяем…'})[state]+'\n'+msg};const controls=el('div',undefined,'fields');root.append(controls,feedback);let foot=el('div',undefined,'inline');root.append(foot);const next=btn('Продолжить',()=>completed(b,done==='assisted'?'assisted':done==='manual'?'manual':done==='accepted'?'accepted':'correct',feedback.textContent,done==='correct'&&!hintUsed&&attempts===0&&!wasSeen),true);next.disabled=true;const complete=(msg,mode='correct')=>{if(done)return;stopMic();done=mode;root.replaceChildren(feedback,foot);foot.replaceChildren(next);resetStep();verdict(mode==='accepted'||mode==='correct'?'correct':mode==='manual'?'manual':'assisted',msg);next.disabled=false;controls.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=true);foot.querySelectorAll('button').forEach(x=>{if(x!==next)x.disabled=true})};const wrong=()=>{attempts++;verdict('incorrect',isTransfer?'Этот ответ не подтверждает понимание. Разберись и попробуй снова; нужна будет новая задача.':b.hint);if(attempts>=2||isTransfer)assist.hidden=false;const old=[...root.childNodes];root.replaceChildren(feedback,btn('Попробовать ещё раз',()=>{feedback.textContent='';root.replaceChildren(...old);resetStep()},true));resetStep();if(b.type!=='race')speakLessonHint(b.hint)};let assist=btn('Разобрать с подсказкой',()=>{hintUsed=true;let solution=b.type==='choice'?b.options[b.correct]:b.type==='match'?b.rows.map(r=>r.label+' → '+b.options[r.correct]).join('\n'):b.type==='debate'?b.example:b.hint;complete('Разбор: '+solution,'assisted')});assist.hidden=b.type!=='debate';let basicHelp=btn('Подсказка',()=>{if(done)return;hintUsed=true;verdict('uncertain',b.hint);speakLessonHint(b.hint);assist.hidden=false});basicHelp.hidden=b.type==='debate';root.insertBefore(basicHelp,controls);foot.append(assist,next);
 if(isTransfer){root.append(el('p','Новая задача без подсказки. Первый самостоятельный верный ответ после доказательства подтверждает понимание; после помощи нужна новая задача.','muted'))}if(b.type==='choice'){let opts=el('div',undefined,'opts');b.options.forEach((o,i)=>opts.append(btn(o,()=>i===b.correct?complete(b.success):wrong())));controls.append(opts)}
-if(b.type==='match'){let cards=el('div',undefined,'cardgrid');b.cards.forEach(c=>cards.append(el('div',c,'evidence')));controls.append(cards);let inputs=b.rows.map(r=>{let lab=el('label',r.label);let sel=el('select');sel.append(opt('','Выбери вариант'));b.options.forEach((o,i)=>sel.append(opt(String(i),o)));lab.append(sel);controls.append(lab);return sel});controls.append(btn('Проверить карточки',()=>{if(inputs.some(s=>s.value==='')){feedback.textContent='Выбери вариант в каждой строке.';return}inputs.every((s,i)=>Number(s.value)===b.rows[i].correct)?complete(b.success):wrong()},true))}
+if(b.type==='match'){let cards=el('div',undefined,'cardgrid');b.cards.forEach(c=>cards.append(el('div',c,'evidence')));controls.append(cards);let inputs=b.rows.map(r=>{const field=answerCards(r.label,b.options.map((label,i)=>[String(i),label]));controls.append(field);return field});controls.append(btn('Проверить карточки',()=>{if(inputs.some(s=>s.value==='')){feedback.textContent='Выбери вариант в каждой строке.';return}inputs.every((s,i)=>Number(s.value)===b.rows[i].correct)?complete(b.success):wrong()},true))}
 if(b.type==='race'){let track=el('div',undefined,'track'),graph=svg('svg',{viewBox:'0 0 720 180',role:'img','aria-label':'Две тележки, общий масштаб пути'});track.append(graph);
  const leaSettings=el('div',undefined,'evidence');
  leaSettings.append(el('strong','Тележка Леи · фиксированные настройки'),el('div','Масса 3 кг · Сила 12 Н'));
  controls.append(leaSettings,track);
-const makeRange=(name,min,max,step,v)=>{let lab=el('label',name+': ');let value=el('strong',String(v));let range=el('input');Object.assign(range,{type:'range',min,max,step,value:v});range.oninput=()=>value.textContent=range.value;lab.append(value,range);controls.append(lab);return range};let mass=makeRange('Масса Мира, кг',3,9,1,6),force=makeRange('Сила Мира, Н',6,36,6,36);let out=el('div','Обе тележки стартуют с места. Опыт длится 2 секунды.','muted');controls.append(out);const draw=(m,f,t)=>{graph.replaceChildren(svg('rect',{width:720,height:180,rx:10,fill:'#e5edf3'}));let max=24;for(let i=0;i<=24;i+=4){let x=40+i*26;graph.append(svg('line',{x1:x,y1:22,x2:x,y2:155,stroke:'#b1c2cf','stroke-dasharray':'4 4'}));let q=svg('text',{x,y:17,'font-size':12,'text-anchor':'middle',fill:'#445b70'});q.textContent=i+' м';graph.append(q)}for(let [y,dist,color,name] of [[65,2*t*t,'#9273dc','Лея'],[132,f*t*t/(2*m),'#46a9db','Мир']]){let x=40+Math.min(dist,max)*26;graph.append(svg('line',{x1:20,y1:y+16,x2:700,y2:y+16,stroke:'#8296a9'}));let g=svg('g',{transform:`translate(${x} ${y})`});g.append(svg('rect',{x:-17,y:-12,width:34,height:18,rx:3,fill:color}),svg('circle',{cx:-10,cy:9,r:6,fill:'#243b50'}),svg('circle',{cx:10,cy:9,r:6,fill:'#243b50'}));let tx=svg('text',{x:0,y:-16,'font-size':12,'text-anchor':'middle',fill:'#243b50'});tx.textContent=name;g.append(tx);graph.append(g)}};draw(6,36,0);let prediction=el('select');prediction.setAttribute('aria-label','Прогноз гонки');[['','Сначала сделай прогноз'],['lea','Лея дальше'],['mir','Мир дальше'],['equal','Одинаково']].forEach(([v,l])=>prediction.append(opt(v,l)));controls.append(el('strong','Кто проедет дальше за 2 секунды?'),prediction);let run=btn('Запустить опыт (2 с)',()=>{if(!prediction.value){verdict('uncertain','Сначала предположи результат.');return}let pred=prediction.value,m=+mass.value,f=+force.value,s=serial,start=performance.now();run.disabled=mass.disabled=force.disabled=prediction.disabled=true;effectSound('run');const tick=now=>{if(serial!==s||done)return;let t=Math.min(2,(now-start)/1000);draw(m,f,t);if(t<2)requestAnimationFrame(tick);else{run.disabled=mass.disabled=force.disabled=prediction.disabled=false;let dist=2*f/m;let actual=dist>8?'mir':dist<8?'lea':'equal';let predNote=pred===actual?'Прогноз совпал. ':'Прогноз отличался — опыт помог проверить идею. ';effectSound('pop');out.textContent=`Лея: 8 м, 4 м/с². Мир: ${dist.toFixed(2)} м, ${(f/m).toFixed(2)} м/с². Условия: ${m} кг, ${f} Н.`;logs.push({id:b.id,mode:'measurement',detail:out.textContent});if(f===12&&m!==3){reaction({speaker:'pik',line:'Вот это честная гонка! Теперь сравним ускорения.',verdict:'accepted',emotion:'realize',camera:'evidence',reason:'Условия опыта совпадают'});complete(predNote+'Корректный опыт: сила одинакова, масса различна.')}else{wrong();reaction({speaker:'lea',line:b.hint.replace(/12 Н/g,'двенадцать ньютонов').replace('6 кг','шесть килограммов'),verdict:'partial',emotion:'focus',camera:'right',reason:'Для сравнения нужна одинаковая сила'})}}};requestAnimationFrame(tick)},true);controls.append(run)}
+const makeRange=(name,min,max,step,v)=>{let lab=el('label',name+': ');let value=el('strong',String(v));let range=el('input');Object.assign(range,{type:'range',min,max,step,value:v});range.oninput=()=>value.textContent=range.value;lab.append(value,range);controls.append(lab);return range};let mass=makeRange('Масса Мира, кг',3,9,1,6),force=makeRange('Сила Мира, Н',6,36,6,36);let out=el('div','Обе тележки стартуют с места. Опыт длится 2 секунды.','muted');controls.append(out);const draw=(m,f,t)=>{graph.replaceChildren(svg('rect',{width:720,height:180,rx:10,fill:'#e5edf3'}));let max=24;for(let i=0;i<=24;i+=4){let x=40+i*26;graph.append(svg('line',{x1:x,y1:22,x2:x,y2:155,stroke:'#b1c2cf','stroke-dasharray':'4 4'}));let q=svg('text',{x,y:17,'font-size':12,'text-anchor':'middle',fill:'#445b70'});q.textContent=i+' м';graph.append(q)}for(let [y,dist,color,name] of [[65,2*t*t,'#9273dc','Лея'],[132,f*t*t/(2*m),'#46a9db','Мир']]){let x=40+Math.min(dist,max)*26;graph.append(svg('line',{x1:20,y1:y+16,x2:700,y2:y+16,stroke:'#8296a9'}));let g=svg('g',{transform:`translate(${x} ${y})`});g.append(svg('rect',{x:-17,y:-12,width:34,height:18,rx:3,fill:color}),svg('circle',{cx:-10,cy:9,r:6,fill:'#243b50'}),svg('circle',{cx:10,cy:9,r:6,fill:'#243b50'}));let tx=svg('text',{x:0,y:-16,'font-size':12,'text-anchor':'middle',fill:'#243b50'});tx.textContent=name;g.append(tx);graph.append(g)}};draw(6,36,0);const prediction=answerCards('Кто проедет дальше за 2 секунды?',[['lea','Лея дальше'],['mir','Мир дальше'],['equal','Одинаково']]);controls.append(prediction);let run=btn('Запустить опыт (2 с)',()=>{if(!prediction.value){verdict('uncertain','Сначала предположи результат.');return}let pred=prediction.value,m=+mass.value,f=+force.value,s=serial,start=performance.now();run.disabled=mass.disabled=force.disabled=prediction.disabled=true;effectSound('run');const tick=now=>{if(serial!==s||done)return;let t=Math.min(2,(now-start)/1000);draw(m,f,t);if(t<2)requestAnimationFrame(tick);else{run.disabled=mass.disabled=force.disabled=prediction.disabled=false;let dist=2*f/m;let actual=dist>8?'mir':dist<8?'lea':'equal';let predNote=pred===actual?'Прогноз совпал. ':'Прогноз отличался — опыт помог проверить идею. ';effectSound('pop');out.textContent=`Лея: 8 м, 4 м/с². Мир: ${dist.toFixed(2)} м, ${(f/m).toFixed(2)} м/с². Условия: ${m} кг, ${f} Н.`;logs.push({id:b.id,mode:'measurement',detail:out.textContent});if(f===12&&m!==3){reaction({speaker:'pik',line:'Вот это честная гонка! Теперь сравним ускорения.',verdict:'accepted',emotion:'realize',camera:'evidence',reason:'Условия опыта совпадают'});complete(predNote+'Корректный опыт: сила одинакова, масса различна.')}else{wrong();reaction({speaker:'lea',line:b.hint.replace(/12 Н/g,'двенадцать ньютонов').replace('6 кг','шесть килограммов'),verdict:'partial',emotion:'focus',camera:'right',reason:'Для сравнения нужна одинаковая сила'})}}};requestAnimationFrame(tick)},true);controls.append(run)}
 if(b.type==='fraction'){let pane=el('div',undefined,'cardgrid');controls.append(pane);let values=fractionPair(episode).map(([n,d])=>({n,d})),renders=[];values.forEach((v,i)=>{let card=el('div',undefined,'evidence'),graph=svg('svg',{viewBox:'0 0 200 210',width:'100%','aria-label':'Равные целые, выделенные доли'}),lab=el('label','Число равных частей'),d=el('select'),lab2=el('label','Число выделенных частей'),n=el('select');[2,3,4,5,6,7,8,9,10,11,12].forEach(z=>d.append(opt(String(z),String(z))));d.value=String(v.d);lab.append(d);lab2.append(n);card.append(graph,lab,lab2);pane.append(card);function draw(){graph.replaceChildren();let v=values[i],cx=100,cy=93,r=75;for(let j=0;j<v.d;j++){let a=2*Math.PI*j/v.d-Math.PI/2,b=2*Math.PI*(j+1)/v.d-Math.PI/2;graph.append(svg('path',{d:`M${cx} ${cy} L${cx+r*Math.cos(a)} ${cy+r*Math.sin(a)} A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${cx+r*Math.cos(b)} ${cy+r*Math.sin(b)} Z`,fill:j<v.n?(i?'#9273dc':'#46a9db'):'#e5e9ec',stroke:'#32495d','stroke-width':1.5}));}let t=svg('text',{x:100,y:195,'text-anchor':'middle','font-size':22,fill:'#243b50'});t.textContent=v.n+'/'+v.d;graph.append(t)}function updateN(){n.replaceChildren();for(let j=0;j<=v.d;j++)n.append(opt(String(j),String(j)));n.value=String(v.n);draw()}d.onchange=()=>{v.d=+d.value;v.n=Math.min(v.n,v.d);updateN()};n.onchange=()=>{v.n=+n.value;draw()};updateN()});
- const guess=el('select');
- guess.setAttribute('aria-label','Где пиццы больше?');
- guess.append(opt('','Выбери вариант'),opt('left','Слева больше'),opt('right','Справа больше'),opt('same','Поровну'));
- const guessLabel=el('label','Твой ответ');
- guessLabel.append(guess);
- controls.append(guessLabel);
+ const guess=answerCards('Где пиццы больше?',[['left','Слева больше'],['right','Справа больше'],['same','Поровну']]);
+ controls.append(guess);
  controls.append(btn('Сравнить доли',()=>{
   if(!guess.value){verdict('uncertain','Сначала выбери вариант.');guess.focus();return;}
   const [left,right]=values;
@@ -1625,6 +1620,23 @@ async function openVoicedLesson(reference){
  }
 }
 
+let answerGroupId=0;
+function answerCards(title,options){
+ const choices=el('fieldset',undefined,'lesson-choices');
+ const name='lesson-answer-'+(++answerGroupId);
+ choices.tabIndex=-1;
+ choices.append(el('legend',title));
+ for(const [value,label] of options){
+  const card=el('label',undefined,'lesson-choice');
+  const radio=el('input');
+  Object.assign(radio,{type:'radio',name,value});
+  card.append(radio,el('span',label));
+  choices.append(card);
+ }
+ Object.defineProperty(choices,'value',{get:()=>choices.querySelector('input:checked')?.value??''});
+ return choices;
+}
+
 function juryPizzaLesson(){
  const line=(speaker,text,emotion='curious',motion='speak')=>({speaker,line:text,emotion,motion,camera:'speaker'});
  return {
@@ -1811,15 +1823,9 @@ function openGeneratedLesson(data){
   showGenerated('generated_scene_0',true);
  }
  function generatedChoice(root,question,initial){
-  const choices=el('fieldset',undefined,'lesson-choices');
-  choices.append(el('legend','Твой ответ'));
-  [...question.options,'Не знаю'].forEach((value,i)=>{
-   const card=el('label',undefined,'lesson-choice');
-   const radio=el('input');
-   Object.assign(radio,{type:'radio',name:'lesson-answer',value:i===question.options.length?'unsure':String(i)});
-   card.append(radio,el('span',value));
-   choices.append(card);
-  });
+  const choices=answerCards('Твой ответ',[
+   ...question.options.map((label,i)=>[String(i),label]),['unsure','Не знаю']
+  ]);
   root.append(choices);
   const output=el('p','','feedback');
   output.setAttribute('role','status');
