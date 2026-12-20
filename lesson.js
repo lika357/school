@@ -1,8 +1,10 @@
 const n=Number(params.get('lesson')??1)
 const num=[0,1,2].includes(n)?n:1
+let publishedVoiceActive=false
 $('episodeSelect').value=String(num)
 for(const h of hist33)if(Array.isArray(h?.attemptKeys))for(const k of h.attemptKeys)learnerTransferSeen.add(k)
 function boot(){
+ if(params.has('voiceLesson')){void openVoicedLesson(params.get('voiceLesson'));return}
  if(params.has('task')||location.hash.startsWith('#task=')){openGeneratedLesson();return}
 
  let e=copy(DATA.episodes[num])
@@ -51,8 +53,38 @@ function boot(){
  }
  }
 }
-function openGeneratedLesson(){
- let draft=JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
+
+async function openVoicedLesson(reference){
+ const taskRoot=$('task');
+ $('stage').hidden=$('controls').hidden=true;
+ taskRoot.hidden=false;
+ $('now').textContent='Загружаем урок';
+ taskRoot.replaceChildren(el('p','Получаем сценарий и записи героев…','muted'));
+ try{
+  const [id,commit]=reference.split('.');
+  const local=['127.0.0.1','localhost'].includes(location.hostname);
+  if(!/^[a-f0-9]{32}$/.test(id)||reference.split('.').length>2||
+     (commit?!/^[a-f0-9]{40}$/.test(commit):!local))throw Error('Неверная ссылка.');
+  const url=commit?'https://raw.githubusercontent.com/lika357/school/'+commit+'/'+id+'.json':
+   '/api/lesson-voice/'+id;
+  const response=await fetch(url,{signal:AbortSignal.timeout(18000),credentials:'omit'});
+  if(!response.ok||Number(response.headers.get('Content-Length'))>8*1024*1024)throw Error('Урок недоступен.');
+  const body=await response.text();
+  if(body.length>8*1024*1024)throw Error('Аудиопакет слишком большой.');
+  const pack=JSON.parse(body);
+  if(!MirrorDraft.valid(pack.lesson,true)||!pack.clips?.length)throw Error('Урок неполный.');
+  loadVoicePack({version:pack.version,clips:pack.clips},true);
+  publishedVoiceActive=true;
+  openGeneratedLesson(pack.lesson);
+ }catch{
+  $('now').textContent='Урок не открылся';
+  taskRoot.replaceChildren(el('p','Не удалось загрузить урок и озвучку. Проверьте подключение и повторите попытку.'),
+   btn('Повторить',()=>void openVoicedLesson(reference),true));
+ }
+}
+
+function openGeneratedLesson(data){
+ let draft=data??JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
  if(draft?.title==='Закон отражения сил'&&draft.question?.startsWith('Как ты думаешь, куда полетит мяч, если ударить по нему сильно снизу вверх')){
   const corrected=JSON.parse($('verified-ball-lesson').textContent);
   if(corrected)draft=corrected;
@@ -161,7 +193,7 @@ function openGeneratedLesson(){
    lines=[{speaker:'pik',line:'Ты выбрал: «'+wrong+'». Проверим эту догадку.',emotion:'curious',motion:'react',camera:'wide'},
     draft.scenes[1],...detail];
   }
-  if(lines&&Number.isInteger(choice)&&apiRoot&&api){
+  if(lines&&Number.isInteger(choice)&&apiRoot&&api&&!publishedVoiceActive){
    button.disabled=true;
    button.textContent='Готовим объяснение…';
    try{

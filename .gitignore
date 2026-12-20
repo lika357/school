@@ -6,4 +6,5 @@
 *.log
 node_modules/
 .material-deps/
+.lesson-packs/
 *.bundle

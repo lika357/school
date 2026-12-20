@@ -708,11 +708,12 @@ function runTransfer32(b){let root=$('task');root.replaceChildren();let q;for(le
 foot.append(btn('Проверить',()=>{if(finished)return;if(inputs.some(i=>!i.value.trim())){fb.className='feedback verdict uncertain';fb.textContent='Заполни все поля.';return}let ok=q.fields.every(([,v],i)=>typeof v==='number'?Number.isFinite(Number(inputs[i].value.replace(',','.')))&&Math.abs(Number(inputs[i].value.replace(',','.'))-v)<1e-8:inputs[i].value.trim().toLowerCase()===v);finished=true;inputs.forEach(i=>i.disabled=true);if(ok&&fresh){transferWasIndependent=true;effectSound('success');fb.className='feedback verdict correct';fb.textContent='✓ Верно! '+q.explain;foot.replaceChildren(btn('Завершить приключение',()=>completed(b,'correct','Самостоятельная новая задача '+q.key,true),true));}else{fb.className='feedback verdict incorrect';fb.textContent=(ok?'Этот пример уже встречался. ':'Пока неверно. ')+q.explain;foot.replaceChildren(btn('Новая задача',()=>runTransfer(b),true),btn('Закончить пока',()=>{logs.push({id:b.id,mode:'assisted',detail:'Не подтверждено',independent:false});finish()})) }},true),btn('Нужна подсказка',reveal));}
 function finish32(){if(diagnosticResult?.route==='next_task'){finishLegacy();return}serial++;stopMic();player.pause();speechCancel();running=false;$('stage').hidden=true;$('controls').hidden=true;$('task').hidden=false;$('progress').style.width='100%';let all=episode.beats.filter(b=>b.type!=='scene'),covered=all.every(b=>logs.some(l=>l.id===b.id&&l.mode!=='measurement')),transfer=logs.findLast(l=>l.id===episode.errorCard.transferBeatId&&l.mode!=='measurement'),proof=all.filter(b=>b.type==='debate').every(b=>logs.some(l=>l.id===b.id&&['accepted','correct','assisted'].includes(l.mode)));let ok=eligible&&covered&&proof&&transfer?.independent===true&&supportedTransfer(episode)&&transferWasIndependent;cardResult={cardId:episode.errorCard.id,episodeId:episode.id,status:ok?'confirmed_demo':'open',reason:ok?'Предварительное подтверждение на новой самостоятельной задаче':'Нужно продолжить проверку; просмотр не закрывает карточку.',checks:logs.filter(l=>l.mode!=='measurement').map(({id,mode,independent})=>({id,mode,independent:!!independent})),scope:'local_demo_not_server',reviewRequired:episode.errorCard.diagnosisStatus==='hypothesis',recheckAfterDays:ok?3:null,nextReviewAt:ok?new Date(Date.now()+3*86400000).toISOString():null};$('cardState').textContent=ok?'Навык предварительно подтверждён':'Карточка открыта';$('now').textContent=ok?'Миссия выполнена!':'Продолжим тренировку';let box=el('div',undefined,'end');box.append(el('h2',ok?'Пик: «Убедил! Спасибо за помощь!»':'Пик: «Ещё немного — и разберёмся!»'),el('p',episode.summary),el('p',cardResult.reason),el('p',ok?'Повтори похожую задачу через 3 дня. Результат локальный, не отправлен учителю.':'Карточка остаётся открытой.','muted'),btn('Следующий вопрос',showDiagnosis,true));$('task').replaceChildren(box)}
 
-const recordedVoice=new Map();let recordedAudio=null,voiceURLs=[];
+const recordedVoice=new Map();let recordedAudio=null,voiceURLs=[],authoredVoiceKeys=new Set();
 function cancelRecorded(){if(recordedAudio){recordedAudio.pause();recordedAudio=null}}
-function loadVoicePack(pack){shape(pack,['version','clips']);assert(pack.version==='1.0'&&Array.isArray(pack.clips)&&pack.clips.length<=200,'Неверный формат аудиопакета');let next=new Map(),urls=[],total=0;try{for(let c of pack.clips){shape(c,['speaker','text','mime','base64']);assert(['mir','lea','pik','narrator'].includes(c.speaker)&&str(c.text,240)&&['audio/mpeg','audio/wav','audio/ogg'].includes(c.mime)&&typeof c.base64==='string'&&c.base64.length<=2800000&&c.base64.length>=4,'Неверный аудиоклип');total+=c.base64.length;assert(total<=26000000,'Пакет больше 26 МБ');let k=c.speaker+'|'+c.text;assert(!next.has(k),'Повтор реплики');let raw=atob(c.base64),bytes=Uint8Array.from(raw,x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:c.mime}));urls.push(url);next.set(k,url)}}catch(e){urls.forEach(URL.revokeObjectURL);throw e}cancelRecorded();voiceURLs.forEach(URL.revokeObjectURL);recordedVoice.clear();next.forEach((v,k)=>recordedVoice.set(k,v));voiceURLs=urls;return next.size;}
+function loadVoicePack(pack,authored=false){shape(pack,['version','clips']);assert(pack.version==='1.0'&&Array.isArray(pack.clips)&&pack.clips.length<=200,'Неверный формат аудиопакета');let next=new Map(),urls=[],total=0;try{for(let c of pack.clips){shape(c,['speaker','text','mime','base64']);assert(['mir','lea','pik','narrator'].includes(c.speaker)&&str(c.text,240)&&['audio/mpeg','audio/wav','audio/ogg'].includes(c.mime)&&typeof c.base64==='string'&&c.base64.length<=2800000&&c.base64.length>=4,'Неверный аудиоклип');total+=c.base64.length;assert(total<=26000000,'Пакет больше 26 МБ');let k=c.speaker+'|'+c.text;assert(!next.has(k),'Повтор реплики');let raw=atob(c.base64),bytes=Uint8Array.from(raw,x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:c.mime}));urls.push(url);next.set(k,url)}}catch(e){urls.forEach(URL.revokeObjectURL);throw e}cancelRecorded();voiceURLs.forEach(URL.revokeObjectURL);recordedVoice.clear();next.forEach((v,k)=>recordedVoice.set(k,v));voiceURLs=urls;authoredVoiceKeys=authored?new Set(next.keys()):new Set();return next.size;}
 function recordedLine(cap,{started,finished,fallback,rate,offset}){
- const url=recordedVoice.get(cap.speaker+'|'+cap.text);
+ const key=cap.speaker+'|'+cap.text;
+ const url=recordedVoice.get(key);
  if(!url)return false;
  const audio=new Audio(url);
  recordedAudio=audio;
@@ -728,7 +729,7 @@ function recordedLine(cap,{started,finished,fallback,rate,offset}){
  audio.onended=()=>{if(recordedAudio===audio)finished()};
  audio.onerror=fail;
  audio.volume=.9;
- audio.playbackRate=url.startsWith('voice-clips/')?1.055:rate;
+ audio.playbackRate=url.startsWith('voice-clips/')||authoredVoiceKeys.has(key)?1.055:rate;
  audio.preservesPitch=true;
  audio.play().catch(fail);
  return true;
@@ -1517,9 +1518,11 @@ window.MirrorStudio={validateDiagnosis33,projectDebate33,mechanic33,routeEpisode
   globalThis.MirrorDraft = { valid, normalize, hasEvidence };
 })();</script><script>const n=Number(params.get('lesson')??1)
 const num=[0,1,2].includes(n)?n:1
+let publishedVoiceActive=false
 $('episodeSelect').value=String(num)
 for(const h of hist33)if(Array.isArray(h?.attemptKeys))for(const k of h.attemptKeys)learnerTransferSeen.add(k)
 function boot(){
+ if(params.has('voiceLesson')){void openVoicedLesson(params.get('voiceLesson'));return}
  if(params.has('task')||location.hash.startsWith('#task=')){openGeneratedLesson();return}
 
  let e=copy(DATA.episodes[num])
@@ -1568,8 +1571,38 @@ function boot(){
  }
  }
 }
-function openGeneratedLesson(){
- let draft=JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
+
+async function openVoicedLesson(reference){
+ const taskRoot=$('task');
+ $('stage').hidden=$('controls').hidden=true;
+ taskRoot.hidden=false;
+ $('now').textContent='Загружаем урок';
+ taskRoot.replaceChildren(el('p','Получаем сценарий и записи героев…','muted'));
+ try{
+  const [id,commit]=reference.split('.');
+  const local=['127.0.0.1','localhost'].includes(location.hostname);
+  if(!/^[a-f0-9]{32}$/.test(id)||reference.split('.').length>2||
+     (commit?!/^[a-f0-9]{40}$/.test(commit):!local))throw Error('Неверная ссылка.');
+  const url=commit?'https://raw.githubusercontent.com/lika357/school/'+commit+'/'+id+'.json':
+   '/api/lesson-voice/'+id;
+  const response=await fetch(url,{signal:AbortSignal.timeout(18000),credentials:'omit'});
+  if(!response.ok||Number(response.headers.get('Content-Length'))>8*1024*1024)throw Error('Урок недоступен.');
+  const body=await response.text();
+  if(body.length>8*1024*1024)throw Error('Аудиопакет слишком большой.');
+  const pack=JSON.parse(body);
+  if(!MirrorDraft.valid(pack.lesson,true)||!pack.clips?.length)throw Error('Урок неполный.');
+  loadVoicePack({version:pack.version,clips:pack.clips},true);
+  publishedVoiceActive=true;
+  openGeneratedLesson(pack.lesson);
+ }catch{
+  $('now').textContent='Урок не открылся';
+  taskRoot.replaceChildren(el('p','Не удалось загрузить урок и озвучку. Проверьте подключение и повторите попытку.'),
+   btn('Повторить',()=>void openVoicedLesson(reference),true));
+ }
+}
+
+function openGeneratedLesson(data){
+ let draft=data??JSON.parse(params.get('task')??decodeURIComponent(location.hash.slice(6)));
  if(draft?.title==='Закон отражения сил'&&draft.question?.startsWith('Как ты думаешь, куда полетит мяч, если ударить по нему сильно снизу вверх')){
   const corrected=JSON.parse($('verified-ball-lesson').textContent);
   if(corrected)draft=corrected;
@@ -1678,7 +1711,7 @@ function openGeneratedLesson(){
    lines=[{speaker:'pik',line:'Ты выбрал: «'+wrong+'». Проверим эту догадку.',emotion:'curious',motion:'react',camera:'wide'},
     draft.scenes[1],...detail];
   }
-  if(lines&&Number.isInteger(choice)&&apiRoot&&api){
+  if(lines&&Number.isInteger(choice)&&apiRoot&&api&&!publishedVoiceActive){
    button.disabled=true;
    button.textContent='Готовим объяснение…';
    try{

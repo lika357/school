@@ -52,6 +52,10 @@ const teacherService=localStudio?'':teacherApiOrigin
 let teacherPass=''
 let teacherReady=false
 let pendingTeacherLink=null
+let pendingDraft=null
+let pendingVoiceId=null
+let voiceRequest=null
+let publishingVoice=false
 let materialRequest=null
 let creatingLesson=false
 
@@ -150,6 +154,9 @@ $('teacher-mode').onclick=()=>{
 }
 $('teacher-create').onclick=async()=>{
  pendingTeacherLink=null
+ pendingDraft=null
+ pendingVoiceId=null
+ $('teacher-preview-status').textContent=''
  const topic=$('teacher-topic').value.trim()
  if(!teacherReady){
  const status=$('teacher-error')
@@ -212,15 +219,22 @@ $('teacher-create').onclick=async()=>{
   answerReview.append(block);
  }
  $('summary').append(answerReview);
+ const lesson=Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check','routes'].map(k=>[k,draft[k]]));
  const link=new URL('https://lika357.github.io/school/learn.html')
- link.hash='task='+encodeURIComponent(JSON.stringify(Object.fromEntries(['title','question','answer','explanation','scenes','prop','prediction','debate','check','routes'].map(k=>[k,draft[k]]))))
+ link.hash='task='+encodeURIComponent(JSON.stringify(lesson))
  pendingTeacherLink=link.href
  $('url').value=link.href
  $('url').hidden=false
  $('preview').href=new URL('learn.html'+link.hash,location.href).href
- $('preview').hidden=false
+ $('preview').hidden=localStudio
  $('teacher-confirm').hidden=false
+ $('teacher-confirm').disabled=false
+ $('teacher-confirm').textContent=localStudio?'Опубликовать урок':'✓ Подтвердить'
  teacherStep('preview')
+ if(localStudio){
+  pendingDraft=lesson
+  void prepareVoice()
+ }
  }catch(e){
   const connection=e instanceof TypeError||e.name==='TimeoutError'||e.name==='AbortError';
   status.textContent=e.name==='TimeoutError'?'Генерация заняла слишком много времени. Попробуйте ещё раз.':
@@ -245,14 +259,76 @@ $('teacher-create').onclick=async()=>{
  $('teacher-meta').textContent=DATA.episodes[current].subject+' · '+DATA.episodes[current].grade+' класс'
  $('url').hidden=false
  $('teacher-confirm').hidden=false
+ $('teacher-confirm').disabled=false
+ $('teacher-confirm').textContent='✓ Подтвердить'
  teacherStep('preview')
 }
-$('teacher-confirm').onclick=()=>{
+
+async function prepareVoice(){
+ if(!pendingDraft||voiceRequest)return
+ const draft=pendingDraft
+ const request=new AbortController()
+ voiceRequest=request
+ const button=$('teacher-confirm'),status=$('teacher-preview-status')
+ button.disabled=true
+ button.textContent='Готовим голоса…'
+ status.textContent='Записываем реплики Пика, Леи и Мира.'
+ try{
+  const response=await fetch('/api/lesson-voice',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({lesson:draft}),signal:AbortSignal.any([request.signal,AbortSignal.timeout(115000)])})
+  const result=await response.json()
+  if(pendingDraft!==draft)return
+  if(!response.ok||!/^[a-f0-9]{32}$/.test(result.id))throw Error(result.error||'Озвучку не удалось подготовить.')
+  pendingVoiceId=result.id
+  $('preview').href=new URL('learn.html?voiceLesson='+pendingVoiceId,location.href).href
+  $('preview').hidden=false
+  button.textContent='Опубликовать урок'
+  status.textContent='Голоса готовы. После публикации ученики услышат эти же записи.'
+ }catch(error){
+  if(pendingDraft!==draft)return
+  button.textContent='Повторить озвучку'
+  status.textContent=error instanceof TypeError?'Не удалось подключиться к локальной студии.':error.message
+ }finally{
+  if(voiceRequest===request){voiceRequest=null;button.disabled=false}
+ }
+}
+
+$('teacher-confirm').onclick=async()=>{
  if(!pendingTeacherLink)return
+ if(pendingDraft&&!pendingVoiceId){await prepareVoice();return}
+ if(pendingVoiceId){
+  if(publishingVoice)return
+  publishingVoice=true
+  const button=$('teacher-confirm'),status=$('teacher-preview-status')
+  button.disabled=$('teacher-edit').disabled=true
+  button.textContent='Публикуем озвученный урок…'
+  status.textContent='Готовим ссылку для учеников.'
+  try{
+   const response=await fetch('/api/publish-lesson-voice',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:pendingVoiceId}),signal:AbortSignal.timeout(140000)})
+   const result=await response.json()
+   if(!response.ok||!/^[a-f0-9]{40}$/.test(result.commit))throw Error(result.error||'Не удалось опубликовать урок.')
+   const url=new URL('https://lika357.github.io/school/learn.html')
+   url.searchParams.set('voiceLesson',pendingVoiceId+'.'+result.commit)
+   pendingTeacherLink=url.href
+  }catch(error){
+   status.textContent=error instanceof TypeError?'Не удалось подключиться к локальной студии.':error.message
+   return
+  }finally{
+   publishingVoice=false
+   button.disabled=$('teacher-edit').disabled=false
+   button.textContent='Опубликовать урок'
+  }
+ }
  $('url').value=pendingTeacherLink
  teacherStep('done')
 }
-$('teacher-edit').onclick=()=>teacherStep('input')
+$('teacher-edit').onclick=()=>{
+ pendingDraft=null
+ voiceRequest?.abort()
+ voiceRequest=null
+ teacherStep('input')
+}
 $('teacher-new').onclick=()=>{
  clearMaterial()
  $('teacher-topic').value=''
