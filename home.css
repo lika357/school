@@ -14,6 +14,51 @@ main{padding-bottom:54px}.sheet summary{cursor:pointer}.roles{flex-wrap:wrap}
 @media(max-width:760px){.hero .hero-art{min-height:235px;padding:12px}.cast{min-height:230px;max-width:330px}.cast b{font-size:13px;top:3%;padding:7px 13px}.hero h1{font-size:clamp(29px,8vw,48px)}.section-head{flex-wrap:wrap}.roles>*{justify-content:center}.hero .hero-copy{padding-bottom:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [data-theme=dark] .hero-art:before{background:radial-gradient(ellipse at 75% 15%,#386a50,transparent 58%),linear-gradient(140deg,#1d372d,#235456)}
+
+.teacher-material {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--bg);
+  text-align: left;
+}
+.teacher-material [hidden] { display: none; }
+.teacher-panel .teacher-material #teacher-attach { margin: 0; gap: 7px; }
+.teacher-panel .teacher-material p { margin: 5px 0 0; font-size: .82rem; }
+.teacher-material #material-status:empty { display: none; }
+.teacher-material .material-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.teacher-material .material-file[hidden] { display: none; }
+.teacher-material .material-file strong { min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.teacher-material #material-remove {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font: inherit;
+  font-size: .82rem;
+  text-decoration: underline;
+}
+.teacher-material textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+[data-theme=dark] .teacher-material textarea { border-color: #416557; }
 [data-theme=dark] .cast b{color:#dffbea;background:#142b24}
 [data-theme=dark] .sheet input{color:#f2fff8;background:#102019}
 [data-theme=dark] .sheet a:not(.btn),[data-theme=dark] .section-head a{color:#96efbe}

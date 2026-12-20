@@ -47,9 +47,97 @@ function teacherStep(step){
 for(const h of document.querySelectorAll('[data-teacher-step] h2'))h.tabIndex=-1
 // HTTPS origin of the production MIRROR API. Keep credentials on the server.
 const teacherApiOrigin='https://mistress-litigation-persistent-highway.trycloudflare.com'
+const localStudio=['localhost','127.0.0.1'].includes(location.hostname)
+const teacherService=localStudio?'':teacherApiOrigin
 let teacherPass=''
 let teacherReady=false
 let pendingTeacherLink=null
+let materialRequest=null
+let creatingLesson=false
+
+function teacherHeaders(type){
+ const headers={'Content-Type':type}
+ if(localStudio)return headers
+ if(!teacherService)throw Error('Публичный сервер генерации ещё не подключён.')
+ if(!teacherPass)teacherPass=(window.prompt('Введите временный код доступа учителя')||'').trim()
+ if(!teacherPass)throw Error('Нужен код доступа учителя.')
+ headers['X-Mirror-Session']=teacherPass
+ return headers
+}
+
+function teacherAccess(response){
+ if(response.status!==401)return
+ teacherPass=''
+ throw Error('Код доступа истёк или неверен. Повторите действие и введите новый код.')
+}
+
+function syncTeacherCreate(){
+ $('teacher-create').disabled=creatingLesson||(!teacherReady&&materialRequest!==null)
+}
+
+function clearMaterial(){
+ materialRequest?.abort()
+ materialRequest=null
+ $('teacher-file').value=''
+ $('material-name').textContent=''
+ $('material-text').value=''
+ $('material-file').hidden=$('material-preview').hidden=true
+ $('material-status').textContent=''
+ syncTeacherCreate()
+}
+
+$('teacher-attach').onclick=()=>$('teacher-file').click()
+$('material-remove').onclick=()=>{
+ clearMaterial()
+ $('teacher-attach').focus()
+}
+$('teacher-file').onchange=async()=>{
+ const file=$('teacher-file').files[0]
+ if(!file)return
+ clearMaterial()
+ $('teacher-error').textContent=''
+ const format=file.name.split('.').pop().toLowerCase()
+ const status=$('material-status')
+ $('material-name').textContent=file.name
+ $('material-file').hidden=false
+ if(!['pdf','docx','txt'].includes(format)||!file.size||file.size>5*1024*1024){
+  status.textContent=!file.size?'Выбранный файл пуст.':'Выберите PDF, DOCX или TXT размером до 5 МБ.'
+  return
+ }
+ const controller=new AbortController()
+ materialRequest=controller
+ syncTeacherCreate()
+ status.textContent='Читаем файл…'
+ try{
+  const headers=teacherHeaders('application/octet-stream')
+  const response=await fetch(teacherService+'/api/material?format='+format,{
+   method:'POST',headers,body:file,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(24000)])
+  })
+  if(materialRequest!==controller)return
+  teacherAccess(response)
+  const result=await response.json()
+  if(!response.ok||typeof result.text!=='string')throw Error(result.error||'Не удалось прочитать файл.')
+  $('material-text').value=result.text
+  $('material-preview').hidden=false
+  status.textContent=result.truncated?'Показаны первые 10 000 символов. Если нужного задания здесь нет, загрузите отдельный фрагмент.':'Текст извлечён. Проверьте его перед созданием урока.'
+ }catch(error){
+  if(materialRequest!==controller)return
+  status.textContent=error.name==='TimeoutError'?'Сервер слишком долго читает файл. Попробуйте меньший документ.':
+   error instanceof TypeError?(localStudio?'Не удалось подключиться к локальному серверу.':'Публичный сервер недоступен.'):error.message
+  if(error instanceof TypeError&&!localStudio){
+   const link=document.createElement('a')
+   link.href='http://127.0.0.1:4184/index.html#teacher'
+   link.textContent='Открыть локальную студию'
+   status.append(' ',link)
+  }
+ }finally{
+  if(materialRequest===controller){
+   materialRequest=null
+   syncTeacherCreate()
+  }
+ }
+}
+
 $('teacher-mode').onclick=()=>{
  window.activeMirrorMic?.abort();
  teacherReady=!teacherReady
@@ -58,25 +146,27 @@ $('teacher-mode').onclick=()=>{
  $('teacher-mode').textContent=teacherReady?'Создать по своей теме':'Выбрать готовый урок'
  $('teacher-create').textContent=teacherReady?'Открыть превью':'✦ Создать'
  $('teacher-error').textContent=''
+ syncTeacherCreate()
 }
 $('teacher-create').onclick=async()=>{
  pendingTeacherLink=null
  const topic=$('teacher-topic').value.trim()
  if(!teacherReady){
- if(!topic){$('teacher-error').textContent='Введите или продиктуйте тему задания.';$('teacher-topic').focus();return}
  const status=$('teacher-error')
- const button=$('teacher-create')
- const local=['localhost','127.0.0.1'].includes(location.hostname)
- if(!local&&!teacherApiOrigin){status.textContent='Публичный сервер генерации ещё не подключён. Можно выбрать готовый урок.';return}
- const headers={'Content-Type':'application/json'}
- if(!local){
- if(!teacherPass)teacherPass=(window.prompt('Введите временный код доступа учителя')||'').trim()
- if(!teacherPass){status.textContent='Для генерации нужен код доступа учителя.';return}
- headers['X-Mirror-Session']=teacherPass
+ const material=$('material-text').value.trim()
+ if(!$('material-file').hidden&&!material){
+  status.textContent='Проверьте текст материала, замените файл или уберите его.'
+  const field=$('material-preview').hidden?$('teacher-attach'):$('material-text')
+  field.focus()
+  return
  }
- button.disabled=$('teacher-mode').disabled=true;status.textContent='Готовим черновик задания…'
+ if(!topic&&!material){status.textContent='Введите тему или прикрепите материал.';$('teacher-topic').focus();return}
+ creatingLesson=$('teacher-mode').disabled=$('teacher-attach').disabled=$('material-remove').disabled=$('material-text').readOnly=true
+ syncTeacherCreate()
+ status.textContent='Готовим черновик задания…'
  try{
- const response=await fetch((local?'':teacherApiOrigin)+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'teacher_lesson',prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
+ const headers=teacherHeaders('application/json')
+ const response=await fetch(teacherService+'/api/ask',{method:'POST',headers,body:JSON.stringify({kind:'teacher_lesson',material:material||undefined,prompt:`Ты сценарист интерактивного мультфильма MIRROR для школьника. Ориентир — спор Пика о порциях пиццы: герои что-то делают, спорят из-за конкретной ошибки, находят улику, а зритель помогает решить спор.
 Верни только JSON. title, question, answer, explanation — короткие строки на русском. scenes — ровно 6 объектов {speaker, line}; speaker: pik, lea или mir; line: до 160 символов. Для каждой реплики добавь emotion (confident, curious, surprised, joyful, skeptical, calm), motion (speak, point, step, react, cheer) и camera (speaker, wide, detail). Меняй планы и жесты по смыслу. Для camera=detail покажи, как герои используют реквизит. В диалоге участвуют все трое.
 1–2: начни с действия и проблемы. Пик уверенно предлагает ошибочную, но правдоподобную версию. Лея или Мир замечает конкретную улику и обращается к зрителю. В question попроси предсказать результат или объяснить улику. Не раскрывай ответ.
 3–4: после ответа ученика Лея и Мир сравнивают два условия, показывают наблюдаемое изменение или расчёт. Из их действий понятно, почему версия Пика не сработала.
@@ -84,13 +174,13 @@ $('teacher-create').onclick=async()=>{
 Добавь prediction {options, correct}, debate {claim, hint, counterQuestion, options, correct}, check {question, hint, explanation, options, correct}. Для каждого options напиши три разных коротких варианта до 140 символов. Варианты — готовые ответы или утверждения, без вопросов к ученику. correct — индекс единственного верного варианта с нуля. prediction относится к исходному вопросу. В debate.claim сформулируй ошибочную позицию Пика; ровно один готовый аргумент из debate.options должен опровергать её. Подсказка направляет к наблюдению. В check.question приведи новую ситуацию на тот же принцип, а check.options должны отвечать именно на этот вопрос. В check.explanation объясни ответ одним предложением.
 Добавь routes из двух объектов {choice, observation, explanation}, по одному на каждый неверный индекс prediction. choice — индекс с нуля. observation — реплика Леи с конкретной проверкой ошибочной догадки, explanation — реплика Мира о результате и причине. Обе до 140 символов. Проверки должны различаться по смыслу. Общую завязку, жесты и монтаж ветки соберёт сайт.
 prop — один уместный реквизит из lamp, beaker, ruler, magnet, book, map, cube, pizza, cart, magnifier. Если ничего не подходит, верни пустую строку. Не выдумывай факты или результаты опытов.
-Тема: `+topic}),signal:AbortSignal.timeout(123000)})
+Тема: `+(topic||'Определи тему по прикреплённому материалу.')}),signal:AbortSignal.timeout(123000)})
+ teacherAccess(response)
  const result=await response.json()
- if(response.status===401){teacherPass='';throw Error('Код доступа истёк или неверен. Нажмите «Создать» и введите новый код.') }
  if(!response.ok)throw Error(result.error||'GigaChat не вернул черновик.')
  const draft=JSON.parse(result.content)
  if(!MirrorDraft.valid(draft,true))throw Error('В черновике не хватает вариантов ответа, спора с Пиком или новой задачи. Попробуйте создать черновик ещё раз.')
- $('teacher-meta').textContent=result.source==='catalog'?'Готовый урок по теме':'Черновик GigaChat'
+ $('teacher-meta').textContent=result.source==='catalog'?'Готовый урок по теме':material?'Черновик GigaChat по материалу':'Черновик GigaChat'
  $('title').textContent=draft.title
  $('prompt').textContent=draft.question
  $('summary').textContent='Ответ: '+draft.answer+' · '+draft.explanation
@@ -145,14 +235,17 @@ prop — один уместный реквизит из lamp, beaker, ruler, ma
   const connection=e instanceof TypeError||e.name==='TimeoutError'||e.name==='AbortError';
   status.textContent=e.name==='TimeoutError'?'Генерация заняла слишком много времени. Попробуйте ещё раз.':
    connection?'Не удалось подключиться к серверу генерации.':e.message;
-  if(connection&&!local){
+  if(connection&&!localStudio){
    const link=document.createElement('a');
    link.href='http://127.0.0.1:4184/index.html#teacher';
    link.textContent='Открыть генерацию на этом компьютере';
    status.append(document.createElement('br'),link);
   }
  }
- finally{button.disabled=$('teacher-mode').disabled=false}
+ finally{
+  creatingLesson=$('teacher-mode').disabled=$('teacher-attach').disabled=$('material-remove').disabled=$('material-text').readOnly=false
+  syncTeacherCreate()
+ }
  return
  }
  update()
@@ -169,7 +262,13 @@ $('teacher-confirm').onclick=()=>{
  $('url').value=pendingTeacherLink
  teacherStep('done')
 }
-$('teacher-edit').onclick=$('teacher-new').onclick=()=>teacherStep('input')
+$('teacher-edit').onclick=()=>teacherStep('input')
+$('teacher-new').onclick=()=>{
+ clearMaterial()
+ $('teacher-topic').value=''
+ $('teacher-error').textContent=''
+ teacherStep('input')
+}
 $('teacher-send').onclick=async()=>{if(!navigator.share)return $('share').click();try{await navigator.share({title:$('title').textContent,url:$('url').value})}catch(e){if(e.name!=='AbortError')$('share').click()}}
 MirrorVoice.mount($('teacher-mic'),$('teacher-topic'),{status:$('mic-state')})
 function route(){

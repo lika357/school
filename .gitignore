@@ -5,4 +5,5 @@
 *.key
 *.log
 node_modules/
+.material-deps/
 *.bundle
